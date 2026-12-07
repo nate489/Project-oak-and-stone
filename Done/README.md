@@ -1,3 +1,3 @@
 # Done
 
-Finished work goes in the folder with your name.
+Finished something? Put it in the folder with your name.

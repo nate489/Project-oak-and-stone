@@ -1,3 +1,3 @@
 # Matthan's finished work
 
-Upload finished files here.
+Drop your finished files here.

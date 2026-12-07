@@ -1,16 +1,11 @@
 # Project Oak and Stone
 
-## Where things go
-- **Final Report/**: what we need to build
-- **Zack's Project**: Zack's notes and assignment
-- **Matthans project**: Matthan's task list
-- **Done/Zack/**: Zack's finished work
-- **Done/Matthan/**: Matthan's finished work
+This is where we share the plan and turn in work.
 
-## How to turn in finished work
-1. Open your folder inside **Done**.
-2. Click **Add file**, then **Upload files**.
-3. Drag your files in.
-4. Write a short note about what you finished, then click **Commit changes**.
+- **Final Report**: what we're building (coming soon)
+- **Zack's Project** and **Matthans project**: your assignments
+- **Done**: your finished stuff goes in the folder with your name
 
-Do not upload passwords, API keys or .env files.
+**To turn something in:** open your folder in Done, click **Add file > Upload files**, drop it in, and hit **Commit changes**.
+
+Please don't upload passwords or API keys.

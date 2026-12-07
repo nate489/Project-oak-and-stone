@@ -1,3 +1,3 @@
 # Zack's finished work
 
-Upload finished files here.
+Drop your finished files here, including the main UI.

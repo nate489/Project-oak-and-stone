@@ -1,0 +1,22 @@
+# Local secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# Local data and recordings
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+recordings/
+transcripts/
+# Development artifacts
+.DS_Store
+__pycache__/
+.venv/
+node_modules/
+DerivedData/
+build/
+*.xcuserstate

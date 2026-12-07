@@ -1,3 +1,3 @@
-# Final Report
+# The plan
 
-Once I get the final report on what we need to build, I'll put it here.
+I'll put the plan for what we're building here when I get it.

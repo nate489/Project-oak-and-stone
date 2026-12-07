@@ -1,3 +1,3 @@
-# Done
+# Finished work
 
-Finished something? Put it in the folder with your name.
+Click the folder with your name.

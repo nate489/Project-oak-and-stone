@@ -1,3 +1,3 @@
 # Zack's finished work
 
-Drop your finished files here, including the main UI.
+To add a file: click **Add file**, then **Upload files**, then **Commit changes**.

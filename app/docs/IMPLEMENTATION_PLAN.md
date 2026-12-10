@@ -11,16 +11,13 @@ is a new build from their documented behaviour.
 - Listens on 127.0.0.1 only; the host is not configurable.
 - Saves are **off by default** (`allowSaves: false`) until the two-computer test passes.
 - Only two writes: task done/not done, and the existing email status transitions.
-- Claude subscriptions may not power an embedded chat (Anthropic Agent SDK terms), so the built-in
-  chat needs an API key (paid, off until approved). The free path hands the question to the Claude app.
-- From the Green Automations source we reuse patterns (loopback, host check, path containment,
-  job question flow). Its agent runner, autopilot, leads, Netlify and research code are excluded.
-
-## Modules (`app/`)
-`lib/` dates, frontmatter, notes, vault, model, writeback, config, server, claude/*
-`web/` HTML pages · `public/` script and styles · `scripts/` install, supervisor, restore
-`sample/` synthetic vault generator · `test/` node:test
+- **No built-in chat or voice** (dropped by Green Automations, 2026-12-10). Third-party apps may
+  not run on a person's Claude subscription, so a chat would have needed a paid API key. Each job
+  has an "Ask in Claude" button that copies the question for the person's own Claude app.
+- No meeting recorder.
+- From the Green Automations source we reuse patterns only (loopback, host check, path
+  containment). Its agent runner, autopilot, leads, Netlify and research code are excluded.
 
 ## Stages
-A investigate · B reading layer and read-only pages · C saves, refresh, Ask Claude, voice ·
-D recovery and install · E performance and polish · F review and documents.
+A investigate · B reading layer and pages · C saves, refresh · D recovery and install ·
+E performance and polish · F review and documents.

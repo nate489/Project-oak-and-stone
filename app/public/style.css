@@ -32,6 +32,7 @@ main:focus { outline: none; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; margin-bottom: var(--gap); }
 .filters form, .search { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.filters .wide { flex-basis: 100%; margin: 0; order: 3; }
 label { display: grid; gap: 3px; font-size: .75rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 select, input, textarea { font: inherit; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid #bdb4a6; border-radius: 6px; padding: 7px 10px; min-height: 38px; }
 select { min-width: 190px; }
@@ -121,7 +122,7 @@ pre { overflow-x: auto; white-space: pre-wrap; }
 @media (max-width: 900px) {
   .columns, .columns.wide { grid-template-columns: minmax(0, 1fr); }
   .top { flex-wrap: wrap; gap: 0 12px; padding: 0 12px; } .top nav { order: 3; flex-basis: 100%; justify-content: flex-start; }
-  .status { margin-left: auto; } .top nav a { padding: 10px 12px; }
+  .status { margin-left: auto; } .top nav a { padding: 10px 9px; }
   main { padding: 16px 12px; }
   .counters { grid-template-columns: repeat(2, 1fr); }
   .day { min-height: 58px; } .day em { display: none; }

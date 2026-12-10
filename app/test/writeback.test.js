@@ -201,3 +201,23 @@ test('the backup folder may not be inside the vault', async () => {
   const root = makeSampleVault(tmp(), { today: TODAY });
   assert.throws(() => createWriter({ root, dataDir: path.join(root, 'data'), allowSaves: true }), /outside the vault/);
 });
+
+test('saving is refused for every kind of copy the reading side flags, including a custom computer name', async () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { createWriter } = require('../lib/writeback');
+  const { createVault } = require('../lib/vault');
+  for (const copy of ['list-DESKTOP-AB12.md', "list-Amos' PC.md", 'list (conflicted copy 2026-12-10).md', 'list-FRONTDESK.md', 'list-Zacks-MacBook-Pro.md']) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oak-'));
+    const dir = path.join(root, 'Jobs/Active/J/Logs');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const n of ['list.md', copy]) fs.writeFileSync(path.join(dir, n), '## Action Items\n- [ ] one\n');
+    const names = ['FRONTDESK'];
+    const snap = await createVault(root, { computerNames: names }).scan();
+    assert.strictEqual(snap.conflicts.length, 1, `reader missed ${copy}`);
+    const writer = createWriter({ root, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'oak-')), allowSaves: true, quietMs: 0, computerNames: names });
+    const r = await writer.setTask({ rel: 'Jobs/Active/J/Logs/list.md', line: 2, raw: '- [ ] one', done: true });
+    assert.strictEqual(r.status, 'conflict', copy);
+  }
+});

@@ -6,26 +6,14 @@ const path = require('path');
 const crypto = require('crypto');
 const { parseNote } = require('./notes');
 const { isDate } = require('./dates');
+const { findCopies } = require('./conflicts');
 
 const STAGES = { Active: 'active', 'Pre-Construction': 'pre-construction', Finished: 'finished' };
 const MAX_NOTE_BYTES = 2 * 1024 * 1024;
-// OneDrive appends the computer name to a clashing file; other tools say "conflicted copy".
-const CONFLICT = /^(.*?)(?: \([^)]*conflict[^)]*\)|-(?:DESKTOP|LAPTOP)-[A-Za-z0-9]+(?:-\d+)?|-[\w']+(?:-| )(?:PC|MacBook[\w-]*|Mac)(?:-\d+)?)\.md$/i;
-
 const str = (v) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null ? '' : String(v));
 
 function createVault(root, { computerNames = [] } = {}) {
   const cache = new Map();
-
-  function conflictOriginal(name, siblings) {
-    const m = CONFLICT.exec(name);
-    if (m && siblings.has(`${m[1]}.md`)) return `${m[1]}.md`;
-    for (const c of computerNames) {
-      const suffix = `-${c}.md`;
-      if (c && name.endsWith(suffix) && siblings.has(name.slice(0, -suffix.length) + '.md')) return name.slice(0, -suffix.length) + '.md';
-    }
-    return null;
-  }
 
   async function scan() {
     const snap = {
@@ -82,14 +70,12 @@ function createVault(root, { computerNames = [] } = {}) {
 
     async function markdownIn(rel) {
       const names = (await list(rel)).filter((e) => e.isFile() && /\.md$/i.test(e.name)).map((e) => e.name);
-      const set = new Set(names);
-      const originals = new Set();
-      const copies = new Map();
-      for (const n of names) {
-        const o = conflictOriginal(n, set);
-        if (o) { copies.set(n, o); originals.add(o); snap.conflicts.push({ rel: `${rel}/${n}`, original: `${rel}/${o}` }); }
-      }
-      return names.map((n) => ({ name: n, rel: `${rel}/${n}`, isCopy: copies.has(n), conflicted: copies.has(n) || originals.has(n) }));
+      const copies = findCopies(names, computerNames);
+      const originals = new Set([...copies.values()].map((c) => c.original));
+      for (const [copy, { original }] of copies) snap.conflicts.push({ rel: `${rel}/${copy}`, original: `${rel}/${original}` });
+      return names.map((n) => ({
+        name: n, rel: `${rel}/${n}`, isCopy: Boolean(copies.get(n) && copies.get(n).sure), conflicted: copies.has(n) || originals.has(n),
+      }));
     }
 
     try { snap.available = (await fsp.stat(path.join(root, 'Jobs'))).isDirectory(); } catch { /* reported below */ }
@@ -166,7 +152,7 @@ function createVault(root, { computerNames = [] } = {}) {
       if (!isDate(date)) { warn(f.rel, 'Calendar note has no valid date, so it is not on the calendar.'); continue; }
       if (f.isCopy) continue;
       snap.events.push({
-        rel: f.rel, date, title: str(p.data.title) || f.name.replace(/\.md$/i, ''),
+        rel: f.rel, date, endDate: isDate(str(p.data.endDate)) && str(p.data.endDate) > date ? str(p.data.endDate) : date, title: str(p.data.title) || f.name.replace(/\.md$/i, ''),
         job: str(p.data.job), author: str(p.data.author), allDay: p.data.allDay === true,
         start: str(p.data.startTime), end: str(p.data.endTime), details: p.body.trim(), conflicted: f.conflicted,
       });

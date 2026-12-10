@@ -1,0 +1,14 @@
+{
+  "vaultPath": "C:\\Users\\YOUR-NAME\\OneDrive - Company\\Oak & Stone Construction\\1. Oak & Stone Vault",
+  "port": 3210,
+  "employee": "Amos",
+  "allowSaves": false,
+  "quietSeconds": 15,
+  "timeZone": "America/Chicago",
+  "employees": [
+    { "name": "Amos", "email": "" },
+    { "name": "Zack", "email": "" }
+  ],
+  "nameAliases": { "Dad": "Amos" },
+  "computerNames": []
+}

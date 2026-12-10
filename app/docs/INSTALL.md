@@ -1,0 +1,77 @@
+# Install, update, recover
+
+Not yet run on a Windows computer, on a real OneDrive folder, or with real autostart. Do a
+supervised first install and tick off [RELEASE.md](RELEASE.md).
+
+## Before you start
+1. Confirm whether the computer runs Windows or macOS.
+2. Install **Node.js LTS** from nodejs.org (Windows may ask for an administrator).
+3. In OneDrive, right-click `1. Oak & Stone Vault` → **Always keep on this device**.
+4. Copy this `app` folder to the computer.
+
+## Install
+Open `installers/Install (Windows).bat` or `installers/Install (Mac).command`.
+Choose the vault folder, then type 1 (Amos) or 2 (Zack).
+
+The system may warn about a downloaded script. Approve that one file when asked (Windows: *More
+info → Run anyway*; Mac: *System Settings → Privacy & Security → Open Anyway*). Do not turn any
+protection off. On a Mac, allow Node to read the OneDrive folder if it asks.
+
+It installs for the signed-in person only, adds a desktop icon, starts at login, restarts after a
+crash and checks every 5 minutes that it is running.
+
+| | Windows | macOS |
+|---|---|---|
+| Program | `%LOCALAPPDATA%\Programs\OakStoneDashboard` | `~/Library/Application Support/OakStoneDashboardApp` |
+| Settings, backups, logs | `%LOCALAPPDATA%\OakStoneDashboard` | `~/Library/Application Support/OakStoneDashboard` |
+| Autostart | Startup folder + task "Oak and Stone Dashboard" | LaunchAgent `com.greenautomations.oakstone` |
+
+## Settings
+To change the vault folder or person, run **Install** again and type **C**.
+
+Other settings are in `config.json` in the settings folder (see `config.example.json`). Add each
+person's company Gmail address so "Edit & send" opens the right account, and add both computers'
+names to `computerNames` so their conflict copies are recognised for certain. Restart the computer
+to apply.
+
+`allowSaves`: leave `false` until the two-computer test in RELEASE.md passes.
+
+## Tools after installing
+Update, Roll back, Restore a note and Uninstall are in the program folder under
+`versions/<number>/installers`.
+
+## Update
+Green Automations sends a new signed `app` folder. Open **Update** from the installed tools (not
+from the new folder) and choose it. A package that is unsigned, signed by someone else or changed
+after signing is refused. Settings are kept and the old version stays on disk.
+
+Signing, once, on Green Automations' computer (keep the private key out of the repository):
+
+```bash
+node scripts/release.js keygen ~/oak-stone-signing.pem
+```
+
+For every release, then send the whole `app` folder:
+
+```bash
+node scripts/release.js sign ~/oak-stone-signing.pem
+```
+
+**No key has been made yet.** Until `release-key.pub` ships with the first install, updates are not
+checked. Make the key before installing at the customer.
+
+## Go back / remove
+**Roll back** returns to the previous version. **Uninstall** removes the program and autostart;
+settings and backups stay. The vault is never touched.
+
+## Recover a note
+Before every save the old note is copied to `backups` in the settings folder (last 500 saves).
+Open **Restore a note**, pick a number. The replaced file is backed up too. OneDrive's version
+history is the second line of defence. Backups are only on this computer.
+
+## If something is wrong
+- **Page will not load:** open the desktop icon and wait a few seconds, or restart the computer.
+  `logs/dashboard.log` and `logs/supervisor.log` are in the settings folder. "port 3210 is already
+  in use" means another program has the port: change `port`, then run Install again.
+- **"Cannot find the vault":** OneDrive is signed out, or the folder moved. Run Install, type C.
+- **A note is missing:** open Settings → *Files to check*.

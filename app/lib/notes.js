@@ -2,7 +2,7 @@
 const { parseFrontmatter } = require('./frontmatter');
 
 const CHECKBOX = /^(\s*[-*+] \[)([ xX])(\] )(.*)$/;
-const FIELD = /\[([A-Za-z_][\w-]*)::\s*((?:[^\[\]]|\[[^\]]*\])*)\]/g;
+const FIELD = /\[([A-Za-z_][\w-]*)::\s*((?:[^\[\]]|\[\[[^\]]*\]\]|\[[^\]]*\])*)\]/g;
 
 /**
  * One note: properties, title, "## " sections and the checkboxes under "## Action Items".
@@ -23,7 +23,7 @@ function parseNote(text) {
     if (!current) return;
     const joined = current.parts.join(' ');
     const fields = Object.create(null);
-    for (const m of joined.matchAll(FIELD)) fields[m[1].toLowerCase()] = m[2].trim();
+    for (const m of joined.matchAll(FIELD)) fields[m[1].toLowerCase()] = m[2].trim().replace(/^\[\[(?:[^\]|]*\|)?([^\]]*)\]\]$/, '$1');
     current.item.fields = fields;
     current.item.text = joined.replace(FIELD, '').replace(/\s+/g, ' ').trim();
     items.push(current.item);
@@ -52,7 +52,7 @@ function parseNote(text) {
     }
   }
   finish();
-  return { data, error, title, sections, items, body: lines.slice(bodyStart).join('\n') };
+  return { data, error: error || (fence ? 'A code block is never closed, so items after it are not shown.' : null), title, sections, items, body: lines.slice(bodyStart).join('\n') };
 }
 
 module.exports = { parseNote, CHECKBOX };

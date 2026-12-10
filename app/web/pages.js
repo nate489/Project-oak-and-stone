@@ -34,7 +34,7 @@ function layout(ctx, { title, nav, body }) {
 <a class="status ${nav === 'settings' ? 'on' : ''}" href="/settings">${cfg.employee || 'Settings'}${issues ? html` <span class="count warn" title="Things to check">${issues}</span>` : ''}</a></header>
 <main id="content" tabindex="-1">
 ${cfg.allowSaves ? '' : html`<p class="banner">View only. Ticking items and changing email status is turned off on this computer.</p>`}
-${ctx.reverted.length ? html`<p class="banner alert">A change saved here was replaced by another copy of the note. <a href="/settings">See which</a>.</p>` : ''}
+${ctx.reverted.length ? html`<p class="banner alert">A change saved here has since been changed back. <a href="/settings">See which</a>.</p>` : ''}
 ${snap.conflicts.length ? html`<p class="banner alert">${plural(snap.conflicts.length, 'conflicting copy')} found in the vault. Saving on those notes is paused. <a href="/settings">See which</a>.</p>` : ''}
 ${snap.available ? body : html`<section class="panel"><h1>The dashboard cannot find the vault</h1>
 <p>Check that OneDrive is signed in and the vault folder is set to “Always keep on this device”.</p>
@@ -49,6 +49,7 @@ function filterBar(ctx, path, extra = {}) {
   const jobs = snap.jobs.filter((j) => (filters.category ? j.stage === filters.category : j.stage !== 'finished')).sort((a, b) => a.name.localeCompare(b.name));
   const chip = (name, label) => html`<a class="${filters.person === name ? 'on' : ''}" href="${url(path, { ...extra, ...filters, person: name })}">${label}</a>`;
   return html`<div class="filters">
+${filters.person ? html`<p class="muted wide">Showing ${filters.person}'s items. Events and emails are listed by who recorded them.</p>` : ''}
 <div class="seg" role="group" aria-label="Person">${chip('', 'Everyone')}${cfg.employees.map((e) => chip(e.name, e.name))}</div>
 <form method="get" action="${path}" data-autosubmit>
 ${Object.entries({ ...extra, person: filters.person }).filter(([, v]) => v).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}
@@ -88,7 +89,7 @@ ${list.length > MAX_ROWS ? html`<p class="muted">Showing the first ${MAX_ROWS} o
 function eventRow(e) {
   return html`<li class="event"><div class="date">${format(e.date, { month: 'short', day: 'numeric' })}<small>${format(e.date, { weekday: 'short' })}</small></div>
 <div><div class="what"><a href="${noteUrl(e.rel)}">${e.title}</a></div>
-<div class="meta"><span class="tag ${e.kind}">${e.kind === 'other' ? 'event' : e.kind}</span><span>${e.allDay || !e.start ? 'All day' : `${e.start}${e.end ? `–${e.end}` : ''}`}</span>${e.author ? html`<span>${e.author}</span>` : ''}</div></div></li>`;
+<div class="meta"><span class="tag ${e.kind}">${e.kind === 'other' ? 'event' : e.kind}</span><span>${e.allDay || !e.start ? 'All day' : `${e.start}${e.end ? `–${e.end}` : ''}`}</span>${e.endDate > e.date ? html`<span>until ${format(e.endDate)}</span>` : ''}${e.author ? html`<span>${e.author}</span>` : ''}</div></div></li>`;
 }
 
 function logRow(l) {
@@ -118,6 +119,7 @@ function emailCard(ctx, e) {
 ${!e.toEmail ? html`<p class="due late">No email address yet. Add it before sending.</p>` : ''}
 ${writer && open ? html`<p class="muted">Signed as ${e.author}. Check the sign-off before you send.</p>` : ''}
 <div class="actions">${open && href.length < 7500 ? html`<a class="btn primary" href="${href}" target="_blank" rel="noopener noreferrer">Edit &amp; send in Gmail</a>` : ''}
+${open && href.length >= 7500 ? html`<span class="muted">Too long to open in Gmail directly. Copy the text and paste it.</span>` : ''}
 ${open ? html`<button type="button" class="btn" data-copy="${e.draft}">Copy text</button>` : ''}
 ${open && canSave ? [set('sent', 'Mark as sent', '', 'Mark this email as sent? Only do this after you have sent it.'), set('denied', 'Deny', 'quiet')] : ''}
 ${e.status === 'denied' && canSave ? set('pending', 'Move back to pending', '') : ''}</div></li>`;
@@ -144,7 +146,7 @@ ${section('later', 'Later and undated', d.later, task, 'Nothing else open.', { c
 </div><div>
 <section class="block"><h2>Next 7 days <a class="more" href="${url('/calendar', filters)}">Calendar</a></h2>
 <div class="week">${week.map((day) => {
-    const e = evs.filter((x) => x.date === day).length;
+    const e = evs.filter((x) => x.date <= day && day <= x.endDate).length;
     const t = open.filter((x) => x.due === day).length;
     return html`<a class="${day === today ? 'today' : ''}" href="${url('/calendar', { ...filters, day, month: day.slice(0, 7) })}"><small>${format(day, { weekday: 'short' })}</small><strong>${Number(day.slice(8))}</strong><span>${e ? html`<i class="dot" title="${plural(e, 'event')}"></i>` : ''}${t ? html`<i class="due-n" title="${plural(t, 'item')} due">${t}</i>` : ''}</span></a>`;
   })}</div></section>
@@ -165,7 +167,7 @@ function calendarPage(ctx, query) {
   const cells = Array.from({ length: 42 }, (_, n) => addDays(start, n));
   const weeks = cells.slice(35, 36)[0].slice(0, 7) === month ? 6 : 5;
   const go = (m, d, label, text) => html`<a class="btn" href="${url('/calendar', { ...filters, month: m, day: d })}" aria-label="${label}">${text}</a>`;
-  const dayEvents = evs.filter((e) => e.date === day);
+  const dayEvents = evs.filter((e) => e.date <= day && day <= e.endDate);
   const dayTasks = open.filter((i) => i.due === day);
   return layout(ctx, { title: 'Calendar', nav: 'calendar', body: html`
 <h1>Calendar</h1>${filterBar(ctx, '/calendar', { month, day })}
@@ -173,7 +175,7 @@ function calendarPage(ctx, query) {
 <div class="monthbar">${go(shift(-1), '', 'Previous month', '‹')}<h2>${format(first, { month: 'long', year: 'numeric' })}</h2>${go(today.slice(0, 7), today, 'Go to today', 'Today')}${go(shift(1), '', 'Next month', '›')}</div>
 <div class="month">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((w) => html`<div class="dow">${w}</div>`)}
 ${cells.slice(0, weeks * 7).map((c) => {
-    const e = evs.filter((x) => x.date === c);
+    const e = evs.filter((x) => x.date <= c && c <= x.endDate);
     const t = open.filter((x) => x.due === c).length;
     return html`<a class="day ${c.slice(0, 7) === month ? '' : 'out'} ${c === today ? 'today' : ''} ${c === day ? 'sel' : ''}" href="${url('/calendar', { ...filters, month, day: c })}" aria-label="${format(c, { month: 'long', day: 'numeric' })}, ${plural(e.length, 'event')}, ${plural(t, 'item')} due">
 <span>${Number(c.slice(8))}</span>${e.slice(0, 3).map((x) => html`<em class="${x.kind}">${x.title.replace(`${x.job} – `, '')}</em>`)}${e.length > 3 ? html`<em>+${e.length - 3}</em>` : ''}${t ? html`<i class="due-n">${t} due</i>` : ''}</a>`;
@@ -181,7 +183,7 @@ ${cells.slice(0, weeks * 7).map((c) => {
 <div><h2>${format(day, { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
 ${section('day-events', 'Events', dayEvents, eventRow, 'No events on this day.')}
 ${section('day-due', 'Due', dayTasks, (i) => taskRow(ctx, i), 'Nothing due on this day.')}
-${section('next', 'Upcoming events', evs.filter((e) => e.date >= today).slice(0, 8), eventRow, 'No upcoming events.')}
+${section('next', 'Upcoming events', evs.filter((e) => e.endDate >= today).slice(0, 8), eventRow, 'No upcoming events.')}
 <p class="muted">The calendar shows the vault's event notes. Changes made only in Google Calendar do not appear here. Tell Claude to move or cancel events.</p></div></div>` });
 }
 
@@ -230,7 +232,8 @@ function jobPage(ctx, name, tabName) {
   if (!job) return null;
   const tab = TABS.some(([k]) => k === tabName) ? tabName : 'overview';
   const f = { person: ctx.filters.person, category: job.stage, job: job.name };
-  const items = model.items(snap, cfg).filter((i) => i.job === job.name && i.stage === job.stage && (!f.person || i.owner === f.person));
+  const items = model.items(snap, cfg).filter((i) => i.job === job.name && i.stage === job.stage && (!f.person || i.owner === f.person))
+    .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
   const logs = model.logsFor(snap, cfg, f);
   const evs = model.events(snap, cfg, f);
   const emails = model.emailsFor(snap, cfg, f);
@@ -248,7 +251,7 @@ function jobPage(ctx, name, tabName) {
   } else if (tab === 'meetings') {
     body = section('logs', 'Meetings and logs', logs, logRow, 'No notes yet.');
   } else if (tab === 'calendar') {
-    body = html`${section('coming', 'Coming up', evs.filter((e) => e.date >= today), eventRow, 'No upcoming dates.')}${section('past', 'Past', evs.filter((e) => e.date < today).reverse(), eventRow, 'None.', { collapsed: true })}${block('Key Dates')}`;
+    body = html`${section('coming', 'Coming up', evs.filter((e) => e.endDate >= today), eventRow, 'No upcoming dates.')}${section('past', 'Past', evs.filter((e) => e.date < today).reverse(), eventRow, 'None.', { collapsed: true })}${block('Key Dates')}`;
   } else if (tab === 'files') {
     body = html`${section('docs', 'Document logs', logs.filter((l) => l.type === 'document'), logRow, 'No documents logged.')}
 <p class="muted">The vault records what each file says and where it is kept. Open the original in OneDrive under Oak &amp; Stone Construction. This dashboard never opens or changes those files.</p>`;
@@ -257,7 +260,7 @@ function jobPage(ctx, name, tabName) {
 <section class="panel"><h2>Job facts</h2><dl>${fact('Address', job.facts.address)}${fact('Client', job.facts.client)}${fact('Start', job.facts.start_date && format(job.facts.start_date, { month: 'long', day: 'numeric', year: 'numeric' }))}${fact('Target finish', job.facts.target_completion && format(job.facts.target_completion, { month: 'long', day: 'numeric', year: 'numeric' }))}${fact('Budget', money)}
 ${Object.entries(job.facts).filter(([k]) => !['type', 'job', 'status', 'address', 'client', 'start_date', 'target_completion', 'budget'].includes(k)).map(([k, v]) => fact(k.replace(/_/g, ' '), v))}</dl></section>
 ${block('Job Facts', 'About the job')}${block('Key Contacts')}${block('Key Dates')}${extraSections.map((s) => html`<section class="panel"><h2>${s.title}</h2>${renderMarkdown(s.lines.join('\n'))}</section>`)}${block('Change Log')}</div>
-<div>${section('open', 'Open items', open.slice(0, 8), task, 'Nothing open.')}${section('emails', 'Emails', emails.filter((e) => e.status !== 'sent'), (e) => emailCard(ctx, e), 'No emails waiting.')}
+<div>${section('open', 'Open items', open.slice(0, 8), task, 'Nothing open.')}${open.length > 8 ? html`<p class="muted">8 of ${open.length} shown. <a href="${jobUrl(job.name, 'actions')}">See all</a></p>` : ''}${section('emails', 'Emails', emails.filter((e) => e.status !== 'sent'), (e) => emailCard(ctx, e), 'No emails waiting.')}
 <section class="panel ask"><h2>Ask in Claude</h2><label for="ask">Question about this job</label>
 <textarea id="ask" rows="3" maxlength="2000" data-job="${job.name}" data-folder="Jobs/${folder}/${job.name}"></textarea>
 <button type="button" class="btn primary" data-ask>Copy and open Claude</button>
@@ -295,7 +298,7 @@ ${row('Jobs', String(snap.jobs.length))}${row('Saving', cfg.allowSaves ? 'On' : 
 ${row('Claude', 'Use your Claude app. The dashboard has no built-in chat and sends nothing to Claude.')}
 ${row('Version', info.version)}${row('Backups of changed notes', info.backupDir)}</dl></section>
 ${cfg.problems.length ? html`<section class="panel"><h2>Settings problems</h2><ul>${cfg.problems.map((p) => html`<li>${p}</li>`)}</ul></section>` : ''}
-${ctx.reverted.length ? html`<section class="panel"><h2>Saved changes that were replaced</h2><p>Check these notes and redo the change if needed. A backup copy is kept.</p><ul>${ctx.reverted.map((r) => html`<li>${r.rel} <span class="muted">(saved ${when(r.at)})</span></li>`)}</ul></section>` : ''}
+${ctx.reverted.length ? html`<section class="panel"><h2>Saved changes that were replaced</h2><p>Check these notes and redo the change if needed. A backup copy is kept. This also appears if someone changed it back on purpose.</p><button type="button" class="btn" data-dismiss>I have checked these</button><ul>${ctx.reverted.map((r) => html`<li>${r.rel} <span class="muted">(saved ${when(r.at)})</span></li>`)}</ul></section>` : ''}
 ${snap.conflicts.length ? html`<section class="panel"><h2>Conflicting copies</h2><p>Open both in Obsidian, keep the right one and delete the other. The dashboard never merges or deletes them.</p><ul>${snap.conflicts.map((c) => html`<li>${c.rel}</li>`)}</ul></section>` : ''}
 <section class="panel"><h2>Files to check</h2>${snap.warnings.length ? html`<ul>${snap.warnings.map((w) => html`<li><strong>${w.rel}</strong><br>${w.message}</li>`)}</ul>` : html`<p class="empty">No problems found.</p>`}</section>
 <section class="panel"><h2>About syncing</h2><p>The dashboard reads the copy of the vault on this computer. It cannot tell whether OneDrive is up to date. “Saved” means saved on this computer. If two computers change the same note at the same moment, OneDrive may keep both or only one.</p></section>` });

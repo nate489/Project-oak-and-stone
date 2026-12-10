@@ -14,7 +14,10 @@ const backoff = (failures) => Math.min(60000, 1000 * 2 ** (Math.max(1, failures)
 /** A local pipe is the lock: the operating system releases it even if this process is killed. */
 function lockPath(dataDir) {
   const id = crypto.createHash('sha256').update(path.resolve(dataDir)).digest('hex').slice(0, 16);
-  return process.platform === 'win32' ? `\\\\.\\pipe\\oakstone-${id}` : path.join('/tmp', `oakstone-${id}.sock`);
+  if (process.platform === 'win32') return `\\\\.\\pipe\\oakstone-${id}`;
+  // Beside the settings, where temporary-file cleaners do not reach. Socket paths are limited to ~100 characters.
+  const local = path.join(path.resolve(dataDir), 'run.sock');
+  return local.length < 100 ? local : path.join('/tmp', `oakstone-${id}.sock`);
 }
 
 function acquire(address, onStop) {
@@ -77,7 +80,7 @@ async function main() {
 
   const run = () => {
     const started = Date.now();
-    child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), cfg.file], { stdio: 'ignore', windowsHide: true });
+    child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), cfg.file], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true });
     fs.writeFileSync(path.join(cfg.dataDir, 'server.pid'), String(child.pid));
     let ended = false;
     const exited = (code) => {

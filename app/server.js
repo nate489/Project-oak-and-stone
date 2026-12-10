@@ -14,6 +14,8 @@ app.server.on('error', (err) => {
   process.exit(err.code === 'EADDRINUSE' ? 3 : 1);
 });
 app.server.listen(cfg.port, app.host, () => log(`started ${app.version} on http://${app.host}:${cfg.port}`));
+// Started by the supervisor: if it disappears, stop too, so an old version is never left running.
+if (process.send) process.on('disconnect', () => process.exit(0));
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => app.close().then(() => process.exit(0)));
 process.on('uncaughtException', (err) => { log(`crash ${err.code || err.name}`); process.exit(1); });
 process.on('unhandledRejection', (err) => { log(`crash ${(err && (err.code || err.name)) || 'rejection'}`); process.exit(1); });

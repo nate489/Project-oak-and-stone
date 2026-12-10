@@ -3,3 +3,6 @@ node_modules/
 *.log
 config.json
 !config.example.json
+release.manifest
+release.sig
+*.pem

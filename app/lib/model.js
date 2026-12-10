@@ -88,7 +88,7 @@ function buildDesk(snap, cfg, f, today) {
     calls: open.filter((i) => i.call),
     later: open.filter((i) => !i.call && (!i.due || i.due > weekEnd)),
     emails: emailsFor(snap, cfg, f).filter((e) => (e.status === 'pending' || e.status === 'approved') && live(e)),
-    events: events(snap, cfg, f).filter((e) => e.date >= today && live(e)).slice(0, 15),
+    events: events(snap, cfg, f).filter((e) => (e.endDate || e.date) >= today && live(e)).slice(0, 15),
     meetings: logsFor(snap, cfg, f).filter((l) => l.type === 'meeting' && live(l) && !l.isCopy).slice(0, 10),
   };
 }

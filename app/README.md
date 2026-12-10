@@ -1,0 +1,37 @@
+# Oak & Stone dashboard (release candidate 1.0.0-rc.1)
+
+A local web page that shows the company's Obsidian vault: tasks, calendar, meeting notes, jobs
+and emails waiting for review. One copy runs on each person's computer. **Not approved for
+customer use yet** — see [docs/RELEASE.md](docs/RELEASE.md).
+
+- No cloud hosting, no database, no accounts, no paid services, no recorder, no built-in chat.
+- Reads the vault on the computer. Can tick a task and change an email's status, nothing else.
+  Saving is **off** until someone turns it on.
+
+## Try it with made-up data (developers)
+
+```bash
+npm run sample -- /tmp/oak-sample
+```
+
+Copy `config.example.json` somewhere, set `vaultPath` to `/tmp/oak-sample`, then:
+
+```bash
+node server.js /path/to/config.json
+```
+
+Open http://127.0.0.1:3210. Tests: `npm test`. Speed check: `npm run bench`.
+
+## Dependencies
+
+Node.js 20 or newer (tested on 22.22.3). No npm packages, so there is no lock file to audit and
+nothing is downloaded at install time.
+
+## Documents
+| | |
+|---|---|
+| [Install, update, recover](docs/INSTALL.md) | for whoever sets up a computer |
+| [Architecture and data safety](docs/ARCHITECTURE.md) | how it works, what protects the notes |
+| [Threat model](docs/THREAT_MODEL.md) | security |
+| [Test results](docs/TEST_RESULTS.md) | requirement matrix, measurements |
+| [Release status](docs/RELEASE.md) | limitations, risks, review and acceptance checklists |

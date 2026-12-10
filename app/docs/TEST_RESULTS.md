@@ -1,0 +1,54 @@
+# Test results — 2026-12-10
+
+**Environment:** one Mac (Apple M4, Node 22.22.3), synthetic vault only.
+**Automated:** `npm test` → 65 passed, 0 failed.
+**Not tested at all:** Windows, real OneDrive, two computers, real autostart, the interactive
+installer window and prompts, a long (multi-day) run, screen readers, other browsers than the
+built-in Chromium one.
+
+## Requirements
+
+| Requirement | Evidence | State |
+|---|---|---|
+| Overdue, this week, calls, emails, upcoming, meetings, later; Everyone/Amos/Zack; "Dad" shows as Amos | `reading.test.js`, browser | Passed |
+| Calendar month, day, upcoming, event kinds, multi-day | `server`, `review` tests, browser | Passed |
+| Search by words, person, job, date | `reading.test.js` | Passed |
+| Job tabs, finished jobs read only | `server.test.js`, browser | Passed |
+| Email preview, Gmail compose link, sent/denied/back, never sends | `server`, `writeback` tests; deny + undo in browser | Passed (link not opened in real Gmail) |
+| Safe saves: boundary, links, stale, conflict, busy, backup, no partial writes | `writeback`, `robust`, `review` tests | Passed locally; **cross-computer not provable here** |
+| Parallel and repeated saves | `robust.test.js` (100 at once) | Passed |
+| Full disk, locked file, I/O error | injected errors in `robust.test.js` | Passed (simulated) |
+| Damaged and hostile notes | 3,000 random inputs, 250 junk files | Passed |
+| Loopback, Host, Origin, token, size, CSP, escaping | `server.test.js`, independent review | Passed |
+| Live refresh, offline notice, undo | browser | Passed |
+| Text contrast, labelled controls, phone width | browser script on My Desk | Passed (one page, not a full audit) |
+| One copy, restart after kill, no orphaned server | `ops`, `review` tests | Passed on Mac |
+| Install, update, roll back, uninstall; vault untouched | `ops.test.js` in a temporary home folder | Passed without real autostart |
+| Signed updates | `review.test.js` with throwaway keys | Passed |
+| Restore a note | `writeback.test.js`; listing run by hand | Passed |
+
+## Speed (`npm run bench`, median of 15)
+
+| Vault | First read | Re-read | My Desk | Calendar | Search | Process memory |
+|---|---|---|---|---|---|---|
+| 14 jobs, 208 logs | 25 ms | 4 ms | 6 ms | 2 ms | 3 ms | 197 MB |
+| 64 jobs, 4,808 logs | 424 ms | 74 ms | 23 ms | 13 ms | 14 ms | 294 MB |
+
+Memory is for the benchmark process, which also builds the test vault. On a local SSD; a OneDrive
+folder will be slower on first read.
+
+## Independent review
+
+A separate AI reviewer (not a human engineer) found 11 high/medium and 9 low issues.
+Fixed: missed and unlocked conflict copies; urgent items hidden on job overview; Windows desktop
+location and non-English paths; supervisor lock and orphaned server; false "replaced" alarm; damaged
+backup list; recovery tools out of reach; port clash not detected; wiki-link owners; unclosed code
+block; person filter not explained; email undo; long drafts; removed-note notice; multi-day events.
+
+Open:
+- **OneDrive online-only files on Windows may be seen as links and skipped** (unverified). Settings
+  would show "Skipped a link". First thing to check on a real Windows computer.
+- The 5-minute Windows check may not run on battery. Crash restart still works.
+- Everything under `## Draft` goes into the email, as the vault's format intends.
+
+The fixes were tested but not reviewed a second time.

@@ -76,6 +76,7 @@
     if (!force && (busy || (active && active.matches('input, select, textarea')))) return false;
     try {
       const res = await fetch(location.href, { cache: 'no-store' });
+      if (res.status === 404) say('This page was moved or removed in the vault.', { error: true });
       if (!res.ok) return false;
       const next = new DOMParser().parseFromString(await res.text(), 'text/html');
       const view = snapshotView();
@@ -109,15 +110,19 @@
   }
 
   document.addEventListener('click', async (event) => {
-    const el = event.target.closest('[data-task], [data-email], [data-copy], [data-ask]');
+    const el = event.target.closest('[data-task], [data-email], [data-copy], [data-ask], [data-dismiss]');
     if (!el || el.disabled) return;
     if (el.matches('[data-task]')) {
       el.disabled = true; // no double submissions
       await setTask({ rel: el.dataset.rel, line: Number(el.dataset.line), raw: el.dataset.raw }, el.dataset.done !== '1');
+    } else if (el.matches('[data-dismiss]')) {
+      el.disabled = true;
+      await save('/api/dismiss', {});
+      await refresh(true);
     } else if (el.matches('[data-email]')) {
       if (el.dataset.confirm && !confirm(el.dataset.confirm)) return;
       el.disabled = true;
-      await setEmail({ rel: el.dataset.rel, from: el.dataset.from }, el.dataset.to, el.dataset.to === 'denied');
+      await setEmail({ rel: el.dataset.rel, from: el.dataset.from }, el.dataset.to, el.dataset.to === 'denied' && el.dataset.from === 'pending');
     } else if (el.matches('[data-copy]')) {
       try { await navigator.clipboard.writeText(el.dataset.copy); say('Copied.'); } catch { say('Could not copy. Select the text instead.', { error: true }); }
     } else {

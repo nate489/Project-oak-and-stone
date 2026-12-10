@@ -7,6 +7,7 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 const { CHECKBOX } = require('./notes');
+const { findCopies } = require('./conflicts');
 
 const TASK_PATH = /^Jobs\/(Active|Pre-Construction)\/[^/]+\/Logs\/[^/]+\.md$/;
 const EMAIL_PATH = /^Jobs\/(Active|Pre-Construction)\/[^/]+\/Outreach\/[^/]+\.md$/;
@@ -28,7 +29,7 @@ const MESSAGES = {
 const result = (status, extra) => ({ ok: status === 'saved' || status === 'already', status, message: MESSAGES[status], ...extra });
 const inside = (parent, child) => { const r = path.relative(parent, child); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 
-function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, computer = '', rename = fsp.rename, beforeReplace = null }) {
+function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, computer = '', computerNames = [], rename = fsp.rename, beforeReplace = null }) {
   const resolved = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
   if (inside(resolved(root), resolved(dataDir)) || inside(path.resolve(root), path.resolve(dataDir))) {
     throw new Error('The data folder (backups and logs) must be outside the vault.');
@@ -58,10 +59,9 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
   }
 
   async function hasConflictCopy(abs) {
-    const base = path.basename(abs, '.md');
-    const names = await fsp.readdir(path.dirname(abs));
-    const isCopyOf = (a, b) => a.startsWith(b) && /^(-(DESKTOP|LAPTOP)-|-[\w' -]*(PC|Mac)| \(.*conflict)/i.test(a.slice(b.length));
-    return names.some((n) => n.endsWith('.md') && n.slice(0, -3) !== base && (isCopyOf(n.slice(0, -3), base) || isCopyOf(base, n.slice(0, -3))));
+    const name = path.basename(abs);
+    const copies = findCopies((await fsp.readdir(path.dirname(abs))).filter((n) => n.endsWith('.md')), computerNames);
+    return copies.has(name) || [...copies.values()].some((c) => c.original === name);
   }
 
   function backup(rel, bytes) {
@@ -186,9 +186,14 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
     return lost;
   }
 
+  /** The person has looked at the replaced changes: stop mentioning them. */
+  function dismissReverted() { fs.rmSync(stateFile, { force: true }); }
+
   function listBackups() {
     let index = [];
-    try { index = fs.readFileSync(path.join(dataDir, 'backup-index.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { /* none yet */ }
+    let lines = [];
+    try { lines = fs.readFileSync(path.join(dataDir, 'backup-index.jsonl'), 'utf8').split('\n'); } catch { /* none yet */ }
+    for (const l of lines) { try { index.push(JSON.parse(l)); } catch { /* a line cut short by a crash */ } }
     return index.filter((b) => fs.existsSync(path.join(backupDir, `${b.id}.md`))).reverse();
   }
 
@@ -206,7 +211,7 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
     return entry.rel;
   }
 
-  return { setTask, setEmail, reverted, listBackups, restore, allowSaves };
+  return { setTask, setEmail, reverted, dismissReverted, listBackups, restore, allowSaves };
 }
 
 module.exports = { createWriter };

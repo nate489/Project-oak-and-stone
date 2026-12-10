@@ -32,7 +32,7 @@ function createApp(cfg, { log = () => {} } = {}) {
   const vault = createVault(cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), { computerNames: cfg.computerNames });
   let writer;
   try {
-    writer = createWriter({ root: cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), dataDir: cfg.dataDir, allowSaves: cfg.allowSaves && !!cfg.vaultPath, quietMs: cfg.quietSeconds * 1000, computer: cfg.employee });
+    writer = createWriter({ root: cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), dataDir: cfg.dataDir, allowSaves: cfg.allowSaves && !!cfg.vaultPath, quietMs: cfg.quietSeconds * 1000, computer: cfg.employee, computerNames: cfg.computerNames });
   } catch (err) {
     cfg = { ...cfg, allowSaves: false, problems: [...cfg.problems, err.message] };
     writer = null;
@@ -109,7 +109,7 @@ function createApp(cfg, { log = () => {} } = {}) {
     const route = parsed.pathname;
 
     if (req.method === 'POST') {
-      if (route !== '/api/task' && route !== '/api/email') return json(res, 404, { message: 'Not found' });
+      if (!['/api/task', '/api/email', '/api/dismiss'].includes(route)) return json(res, 404, { message: 'Not found' });
       if (req.headers.origin !== `http://${req.headers.host}` || !tokenOk(req.headers['x-oak-token'])) {
         return json(res, 403, { status: 'reload', message: 'The dashboard restarted. Reloading the page.' });
       }
@@ -117,6 +117,7 @@ function createApp(cfg, { log = () => {} } = {}) {
       const body = await readJson(req);
       if (body.status) return json(res, body.status, { message: 'Bad request' });
       if (!writer) return json(res, 200, { ok: false, status: 'readonly', message: 'Saving is off.' });
+      if (route === '/api/dismiss') { writer.dismissReverted(); dirty = true; return json(res, 200, { ok: true, status: 'saved', message: 'Cleared.' }); }
       const { rel, line, raw, done, from, to } = body.data;
       const outcome = route === '/api/task' ? await writer.setTask({ rel, line, raw, done }) : await writer.setEmail({ rel, from, to });
       if (!outcome.ok) log(`save refused: ${outcome.status}`);

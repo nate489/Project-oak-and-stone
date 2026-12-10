@@ -196,7 +196,8 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
   function restore(id) {
     const entry = listBackups().find((b) => b.id === id);
     if (!entry || !(TASK_PATH.test(entry.rel) || EMAIL_PATH.test(entry.rel)) || entry.rel.split('/').includes('..')) throw new Error('No such backup.');
-    const abs = path.join(root, entry.rel);
+    const abs = path.join(fs.realpathSync(root), entry.rel);
+    if (fs.realpathSync(path.dirname(abs)).normalize() !== path.dirname(abs).normalize()) throw new Error('The target is not a normal folder.');
     if (fs.existsSync(abs)) {
       if (!fs.lstatSync(abs).isFile()) throw new Error('The target is not a normal file.');
       backup(entry.rel, fs.readFileSync(abs));

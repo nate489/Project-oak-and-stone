@@ -76,8 +76,11 @@ function taskRow(ctx, i) {
 ${i.call && i.phone ? html`<a class="btn" href="tel:${i.phone.replace(/[^\d+]/g, '')}">${i.contact || 'Call'} · ${i.phone}</a>` : i.call ? html`<span class="muted">${i.contact} (no number)</span>` : ''}</li>`;
 }
 
+const MAX_ROWS = 100;
+
 function section(key, title, list, render, empty, { collapsed = false } = {}) {
-  const body = list.length ? html`<ul class="list">${list.map(render)}</ul>` : html`<p class="empty">${empty}</p>`;
+  const body = list.length ? html`<ul class="list">${list.slice(0, MAX_ROWS).map(render)}</ul>
+${list.length > MAX_ROWS ? html`<p class="muted">Showing the first ${MAX_ROWS} of ${list.length}. Filter by person or job to narrow.</p>` : ''}` : html`<p class="empty">${empty}</p>`;
   if (collapsed) return html`<details class="block" data-key="${key}"><summary><h2 id="${key}">${title} <span class="n">${list.length}</span></h2></summary>${body}</details>`;
   return html`<section class="block"><h2 id="${key}">${title} <span class="n">${list.length}</span></h2>${body}</section>`;
 }

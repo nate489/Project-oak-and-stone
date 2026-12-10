@@ -60,7 +60,8 @@ function createApp(cfg, { log = () => {} } = {}) {
   /** At most one scan runs at a time; everyone waiting shares it. */
   function snapshot(force = false) {
     if (!force && !dirty && current && Date.now() - current.at < (watcher ? STALE_MS : 3000)) return Promise.resolve(current);
-    if (inflight) return force ? inflight.then(() => snapshot(true)) : inflight;
+    // A change noticed after the running scan began needs another scan before anyone sees a page.
+    if (inflight) return dirty || force ? inflight.then(() => inflight || snapshot()) : inflight;
     dirty = false;
     inflight = (async () => {
       const snap = await vault.scan();

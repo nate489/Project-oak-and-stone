@@ -167,3 +167,13 @@ test('a broken configuration is explained instead of crashing', async () => {
   assert.strictEqual(c2.timeZone, 'America/Chicago');
   assert.ok(c2.problems.length >= 3);
 });
+
+test('very long lists are cut off with a note, while the counts stay true', async () => {
+  const s = await start();
+  const lines = Array.from({ length: 250 }, (_, i) => `- [ ] bulk item ${i}`).join('\n');
+  fs.writeFileSync(path.join(s.root, 'Jobs/Active/Maple Ridge/Logs/bulk.md'), `## Action Items\n${lines}\n`);
+  const r = await s.request('/job?name=Maple%20Ridge&tab=actions');
+  assert.match(r.text, /Showing the first 100 of \d{3}/);
+  assert.ok((r.text.match(/data-task /g) || []).length <= 200);
+  await s.close();
+});

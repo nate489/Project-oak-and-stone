@@ -1,0 +1,144 @@
+'use strict';
+// Saves, undo, background refresh. Pages work without this script except for saving.
+(() => {
+  const meta = (name) => document.querySelector(`meta[name="${name}"]`);
+  let version = meta('oak-version').content;
+  let token = meta('oak-token').content;
+  let busy = 0;
+  let toastTimer = null;
+  const toast = document.getElementById('toast');
+
+  function say(message, { undo = null, error = false } = {}) {
+    clearTimeout(toastTimer);
+    toast.replaceChildren(document.createTextNode(message));
+    toast.className = error ? 'error' : '';
+    if (undo) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Undo';
+      b.addEventListener('click', () => { toast.hidden = true; undo(); }, { once: true });
+      toast.append(b);
+    }
+    toast.hidden = false;
+    toastTimer = setTimeout(() => { toast.hidden = true; }, error || undo ? 12000 : 4000);
+  }
+
+  async function save(url, body) {
+    busy++;
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-oak-token': token }, body: JSON.stringify(body) });
+      const out = await res.json();
+      if (out.status === 'reload') { say(out.message); setTimeout(() => location.reload(), 1200); }
+      return out;
+    } catch {
+      return { ok: false, message: 'Not saved: the dashboard is not responding. It restarts by itself; try again shortly.' };
+    } finally {
+      busy--;
+    }
+  }
+
+  async function setTask(task, done) {
+    const out = await save('/api/task', { ...task, done });
+    await refresh(true);
+    if (!out.ok) return say(out.message, { error: true });
+    say(done ? 'Marked done. Saved on this computer.' : 'Marked not done. Saved on this computer.',
+      { undo: () => setTask({ ...task, raw: out.raw }, !done) });
+  }
+
+  async function setEmail(email, to, undoable) {
+    const out = await save('/api/email', { ...email, to });
+    await refresh(true);
+    if (!out.ok) return say(out.message, { error: true });
+    say(out.message, undoable ? { undo: () => setEmail({ rel: email.rel, from: to }, 'pending', false) } : {});
+  }
+
+  function snapshotView() {
+    return {
+      open: new Map([...document.querySelectorAll('details[data-key]')].map((d) => [d.dataset.key, d.open])),
+      ask: document.getElementById('ask')?.value || '',
+      focus: document.activeElement?.getAttribute('aria-label'),
+      x: scrollX,
+      y: scrollY,
+    };
+  }
+
+  function restoreView(v) {
+    for (const d of document.querySelectorAll('details[data-key]')) if (v.open.has(d.dataset.key)) d.open = v.open.get(d.dataset.key);
+    const ask = document.getElementById('ask');
+    if (ask) ask.value = v.ask;
+    if (v.focus) [...document.querySelectorAll('[aria-label]')].find((e) => e.getAttribute('aria-label') === v.focus)?.focus({ preventScroll: true });
+    scrollTo(v.x, v.y);
+  }
+
+  // Swap in the new content without a page reload.
+  async function refresh(force) {
+    const active = document.activeElement;
+    if (!force && (busy || (active && active.matches('input, select, textarea')))) return false;
+    try {
+      const res = await fetch(location.href, { cache: 'no-store' });
+      if (!res.ok) return false;
+      const next = new DOMParser().parseFromString(await res.text(), 'text/html');
+      const view = snapshotView();
+      for (const sel of ['#content', 'header.top', 'footer.foot']) {
+        const from = next.querySelector(sel);
+        if (from) document.querySelector(sel).replaceWith(document.adoptNode(from));
+      }
+      version = next.querySelector('meta[name="oak-version"]').content;
+      token = next.querySelector('meta[name="oak-token"]').content;
+      restoreView(view);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  let offline = false;
+  async function poll() {
+    if (!document.hidden) {
+      try {
+        const res = await fetch('/api/version', { cache: 'no-store' });
+        const out = await res.json();
+        if (offline) { offline = false; toast.hidden = true; await refresh(true); }
+        else if (out.version !== version) await refresh(false);
+      } catch {
+        if (!offline) say('The dashboard is restarting. What you see may be out of date.', { error: true });
+        offline = true;
+      }
+    }
+    setTimeout(poll, 5000);
+  }
+
+  document.addEventListener('click', async (event) => {
+    const el = event.target.closest('[data-task], [data-email], [data-copy], [data-ask]');
+    if (!el || el.disabled) return;
+    if (el.matches('[data-task]')) {
+      el.disabled = true; // no double submissions
+      await setTask({ rel: el.dataset.rel, line: Number(el.dataset.line), raw: el.dataset.raw }, el.dataset.done !== '1');
+    } else if (el.matches('[data-email]')) {
+      if (el.dataset.confirm && !confirm(el.dataset.confirm)) return;
+      el.disabled = true;
+      await setEmail({ rel: el.dataset.rel, from: el.dataset.from }, el.dataset.to, el.dataset.to === 'denied');
+    } else if (el.matches('[data-copy]')) {
+      try { await navigator.clipboard.writeText(el.dataset.copy); say('Copied.'); } catch { say('Could not copy. Select the text instead.', { error: true }); }
+    } else {
+      const box = document.getElementById('ask');
+      const question = box.value.trim();
+      if (!question) { box.focus(); return say('Type your question first.'); }
+      const text = `About the job "${box.dataset.job}": ${question}\n\nRead the notes in 1. Oak & Stone Vault/${box.dataset.folder}/ before answering. Do not save or send anything.`;
+      window.open('https://claude.ai/new', '_blank', 'noopener');
+      try { await navigator.clipboard.writeText(text); say('Question copied. Paste it into Claude and send.'); } catch { say('Could not copy. Copy your question by hand.', { error: true }); }
+    }
+  });
+
+  document.addEventListener('change', (event) => {
+    const select = event.target.closest('form[data-autosubmit] select');
+    if (!select) return;
+    if (select.dataset.resets) select.form.elements[select.dataset.resets].value = '';
+    select.form.requestSubmit();
+  });
+
+  setTimeout(poll, 5000);
+  document.addEventListener('visibilitychange', async () => {
+    if (!document.hidden) { const res = await fetch('/api/version').catch(() => null); if (res && (await res.json()).version !== version) refresh(false); }
+  });
+})();

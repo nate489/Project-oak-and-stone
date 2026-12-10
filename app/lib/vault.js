@@ -131,7 +131,7 @@ function createVault(root, { computerNames = [] } = {}) {
           snap.logs.push({
             rel: f.rel, job: name, stage, date, type,
             time: named && named[3] ? `${named[2]}:${named[3]}` : '',
-            title: (p.title || (named ? named[5] : f.name)).replace(/^(meeting|call|thoughts|document)\s*[–-]\s*/i, ''),
+            title: ((!p.error && p.title) || (named ? named[5] : f.name)).replace(/^(meeting|call|thoughts|document)\s*[–-]\s*/i, ''),
             author: str(p.data.author), people: Array.isArray(p.data.people) ? p.data.people.map(str) : str(p.data.people) ? [str(p.data.people)] : [],
             summary: str(p.data.summary), body: p.body, sections: p.sections, items: p.items,
             conflicted: f.conflicted, isCopy: f.isCopy,

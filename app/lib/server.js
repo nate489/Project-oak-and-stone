@@ -1,0 +1,178 @@
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { createVault } = require('./vault');
+const { createWriter } = require('./writeback');
+const { todayIn } = require('./dates');
+const pages = require('../web/pages');
+
+const VERSION = require('../package.json').version;
+const HOST = '127.0.0.1';
+const MAX_BODY = 32 * 1024;
+const STALE_MS = 15000; // fallback if a file-system event is missed
+const PUBLIC = {
+  '/public/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/public/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/public/icon.svg': ['icon.svg', 'image/svg+xml'],
+};
+const HEADERS = {
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Cache-Control': 'no-store',
+};
+
+function createApp(cfg, { log = () => {} } = {}) {
+  const token = crypto.randomBytes(24).toString('base64url');
+  const vault = createVault(cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), { computerNames: cfg.computerNames });
+  let writer;
+  try {
+    writer = createWriter({ root: cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), dataDir: cfg.dataDir, allowSaves: cfg.allowSaves && !!cfg.vaultPath, quietMs: cfg.quietSeconds * 1000, computer: cfg.employee });
+  } catch (err) {
+    cfg = { ...cfg, allowSaves: false, problems: [...cfg.problems, err.message] };
+    writer = null;
+  }
+
+  let current = null;
+  let inflight = null;
+  let dirty = true;
+  let watcher = null;
+  let timer = null;
+
+  function watch() {
+    if (watcher || !cfg.vaultPath) return;
+    try {
+      watcher = fs.watch(cfg.vaultPath, { recursive: true }, () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => { dirty = true; }, 250);
+        timer.unref();
+      });
+      watcher.on('error', () => { watcher.close(); watcher = null; });
+      watcher.unref();
+    } catch { watcher = null; } // the age check below still picks up changes
+  }
+
+  /** At most one scan runs at a time; everyone waiting shares it. */
+  function snapshot(force = false) {
+    if (!force && !dirty && current && Date.now() - current.at < (watcher ? STALE_MS : 3000)) return Promise.resolve(current);
+    if (inflight) return force ? inflight.then(() => snapshot(true)) : inflight;
+    dirty = false;
+    inflight = (async () => {
+      const snap = await vault.scan();
+      const reverted = writer ? await writer.reverted() : [];
+      if (!snap.available && watcher) { watcher.close(); watcher = null; }
+      if (snap.available) watch();
+      const today = todayIn(cfg.timeZone);
+      current = { at: Date.now(), snap, reverted, version: `${snap.version}.${reverted.length}.${today}` };
+      return current;
+    })().finally(() => { inflight = null; });
+    return inflight;
+  }
+
+  function send(res, status, body, type = 'text/html; charset=utf-8') {
+    res.writeHead(status, { ...HEADERS, 'Content-Type': type, 'Content-Length': Buffer.byteLength(body) });
+    res.end(body);
+  }
+  const json = (res, status, data) => send(res, status, JSON.stringify(data), 'application/json; charset=utf-8');
+
+  function readJson(req) {
+    return new Promise((resolve) => {
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => { size += c.length; if (size <= MAX_BODY) chunks.push(c); });
+      req.on('end', () => {
+        if (size > MAX_BODY) return resolve({ status: 413 });
+        try {
+          const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          if (!data || typeof data !== 'object' || Array.isArray(data)) return resolve({ status: 400 });
+          resolve({ data });
+        } catch { resolve({ status: 400 }); }
+      });
+      req.on('error', () => resolve({ status: 400 }));
+    });
+  }
+
+  const tokenOk = (given) => typeof given === 'string' && given.length === token.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(token));
+
+  async function handle(req, res) {
+    const port = server.address().port;
+    const hosts = [`${HOST}:${port}`, `localhost:${port}`];
+    // Refusing other Host names blocks DNS-rebinding pages from reading the vault.
+    if (!hosts.includes(req.headers.host)) return send(res, 421, 'Wrong address', 'text/plain');
+    const parsed = new URL(req.url, `http://${HOST}`);
+    const route = parsed.pathname;
+
+    if (req.method === 'POST') {
+      if (route !== '/api/task' && route !== '/api/email') return json(res, 404, { message: 'Not found' });
+      if (req.headers.origin !== `http://${req.headers.host}` || !tokenOk(req.headers['x-oak-token'])) {
+        return json(res, 403, { status: 'reload', message: 'The dashboard restarted. Reloading the page.' });
+      }
+      if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json(res, 415, { message: 'Unsupported' });
+      const body = await readJson(req);
+      if (body.status) return json(res, body.status, { message: 'Bad request' });
+      if (!writer) return json(res, 200, { ok: false, status: 'readonly', message: 'Saving is off.' });
+      const { rel, line, raw, done, from, to } = body.data;
+      const outcome = route === '/api/task' ? await writer.setTask({ rel, line, raw, done }) : await writer.setEmail({ rel, from, to });
+      if (!outcome.ok) log(`save refused: ${outcome.status}`);
+      dirty = true;
+      return json(res, 200, outcome);
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed', 'text/plain');
+
+    if (Object.hasOwn(PUBLIC, route)) {
+      const [file, type] = PUBLIC[route];
+      return send(res, 200, await fs.promises.readFile(path.join(__dirname, '..', 'public', file)), type);
+    }
+    const state = await snapshot();
+    if (route === '/api/version') return json(res, 200, { version: state.version });
+    if (route === '/api/health') {
+      return json(res, 200, { app: 'oak-stone-dashboard', version: VERSION, vault: state.snap.available, lastScan: state.snap.scannedAt, warnings: state.snap.warnings.length, conflicts: state.snap.conflicts.length });
+    }
+
+    const q = parsed.searchParams;
+    const pick = (k, allowed) => (allowed.includes(q.get(k)) ? q.get(k) : '');
+    const filters = {
+      person: pick('person', cfg.employees.map((e) => e.name)),
+      category: pick('category', ['active', 'pre-construction', 'finished']),
+      job: pick('job', state.snap.jobs.map((j) => j.name)),
+    };
+    const ctx = { cfg, snap: state.snap, reverted: state.reverted, version: state.version, token, filters, today: todayIn(cfg.timeZone) };
+    let page = null;
+    if (route === '/') page = pages.deskPage(ctx);
+    else if (route === '/calendar') page = pages.calendarPage(ctx, q);
+    else if (route === '/meetings') page = pages.meetingsPage(ctx, q);
+    else if (route === '/emails') page = pages.emailsPage(ctx);
+    else if (route === '/settings') page = pages.settingsPage(ctx, { version: VERSION, backupDir: path.join(cfg.dataDir, 'backups') });
+    else if (route === '/note') page = pages.notePage(ctx, q.get('rel'));
+    else if (route === '/job') page = pages.jobPage(ctx, q.get('name'), q.get('tab'));
+    if (!page) return send(res, 404, 'Not found', 'text/plain');
+    return send(res, 200, page.toString());
+  }
+
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((err) => {
+      log(`request failed: ${err.code || err.name}`); // message may contain note text, so it is not logged
+      if (!res.headersSent) send(res, 500, 'Something went wrong. Reload the page.', 'text/plain');
+      else res.end();
+    });
+  });
+  server.requestTimeout = 15000;
+  server.headersTimeout = 10000;
+
+  function close() {
+    if (watcher) watcher.close();
+    watcher = null;
+    clearTimeout(timer);
+    server.closeAllConnections();
+    return new Promise((r) => server.close(() => r()));
+  }
+
+  return { server, close, host: HOST, port: cfg.port, snapshot, version: VERSION };
+}
+
+module.exports = { createApp };

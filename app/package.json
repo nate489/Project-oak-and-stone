@@ -1,0 +1,12 @@
+{
+  "name": "oak-stone-dashboard",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "description": "Local job dashboard for Oak & Stone Construction",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "sample": "node sample/make-sample-vault.js",
+    "test": "node --test test/"
+  }
+}

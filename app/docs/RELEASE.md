@@ -28,6 +28,7 @@
 - [ ] No "Skipped a link" or other warnings on the real vault
 - [ ] Items, events, emails and meetings match the current dashboard, side by side
 - [ ] Gmail "Edit & send" opens the right account
+- [ ] Send one test from **Feedback** and confirm Green Automations receives it
 - [ ] **Two computers:** tick different items in one note at the same time; tick while the other
       computer is offline; confirm nothing is lost silently
 - [ ] Restore a note from a backup

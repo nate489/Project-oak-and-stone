@@ -1,7 +1,7 @@
 # Test results — 2026-12-10
 
 **Environment:** one Mac (Apple M4, Node 22.22.3), synthetic vault only.
-**Automated:** `npm test` → 65 passed, 0 failed.
+**Automated:** `npm test` → 66 passed, 0 failed.
 **Not tested at all:** Windows, real OneDrive, two computers, real autostart, the interactive
 installer window and prompts, a long (multi-day) run, screen readers, other browsers than the
 built-in Chromium one.
@@ -21,6 +21,7 @@ built-in Chromium one.
 | Damaged and hostile notes | 3,000 random inputs, 250 junk files | Passed |
 | Loopback, Host, Origin, token, size, CSP, escaping | `server.test.js`, independent review | Passed |
 | Live refresh, offline notice, undo | browser | Passed |
+| Feedback button writes an email to Green Automations | `server.test.js`; browser (link built, Gmail not opened) | Passed |
 | Text contrast, labelled controls, phone width | browser script on My Desk | Passed (one page, not a full audit) |
 | One copy, restart after kill, no orphaned server | `ops`, `review` tests | Passed on Mac |
 | Install, update, roll back, uninstall; vault untouched | `ops.test.js` in a temporary home folder | Passed without real autostart |

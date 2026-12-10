@@ -55,7 +55,7 @@
   function snapshotView() {
     return {
       open: new Map([...document.querySelectorAll('details[data-key]')].map((d) => [d.dataset.key, d.open])),
-      ask: document.getElementById('ask')?.value || '',
+      typed: [...document.querySelectorAll('textarea[id]')].map((t) => [t.id, t.value]),
       focus: document.activeElement?.getAttribute('aria-label'),
       x: scrollX,
       y: scrollY,
@@ -64,8 +64,7 @@
 
   function restoreView(v) {
     for (const d of document.querySelectorAll('details[data-key]')) if (v.open.has(d.dataset.key)) d.open = v.open.get(d.dataset.key);
-    const ask = document.getElementById('ask');
-    if (ask) ask.value = v.ask;
+    for (const [id, value] of v.typed) { const box = document.getElementById(id); if (box) box.value = value; }
     if (v.focus) [...document.querySelectorAll('[aria-label]')].find((e) => e.getAttribute('aria-label') === v.focus)?.focus({ preventScroll: true });
     scrollTo(v.x, v.y);
   }
@@ -110,11 +109,21 @@
   }
 
   document.addEventListener('click', async (event) => {
-    const el = event.target.closest('[data-task], [data-email], [data-copy], [data-ask], [data-dismiss]');
+    const el = event.target.closest('[data-task], [data-email], [data-copy], [data-ask], [data-dismiss], [data-feedback]');
     if (!el || el.disabled) return;
     if (el.matches('[data-task]')) {
       el.disabled = true; // no double submissions
       await setTask({ rel: el.dataset.rel, line: Number(el.dataset.line), raw: el.dataset.raw }, el.dataset.done !== '1');
+    } else if (el.matches('[data-feedback]')) {
+      const box = document.getElementById('feedback');
+      const message = box.value.trim();
+      if (!message) { box.focus(); return say('Type your message first.'); }
+      const { to, from, who, page, version } = el.dataset;
+      const body = `${message}\n\n---\nFrom: ${who || 'not set'}\nPage: ${page}\nDashboard version: ${version}`;
+      const query = new URLSearchParams({ view: 'cm', fs: '1', to, su: `Dashboard feedback from ${who || 'Oak & Stone'}`, body });
+      if (from) query.set('authuser', from);
+      window.open(`https://mail.google.com/mail/?${query}`, '_blank', 'noopener');
+      say('Gmail is opening. Press Send there.');
     } else if (el.matches('[data-dismiss]')) {
       el.disabled = true;
       await save('/api/dismiss', {});

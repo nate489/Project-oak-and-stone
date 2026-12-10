@@ -177,3 +177,16 @@ test('very long lists are cut off with a note, while the counts stay true', asyn
   assert.ok((r.text.match(/data-task /g) || []).length <= 200);
   await s.close();
 });
+
+test('every page links to feedback, which addresses Green Automations and carries no vault content', async () => {
+  const s = await start();
+  assert.match((await s.request('/calendar')).text, /href="\/feedback\?from=calendar"/);
+  const r = await s.request('/feedback?from=calendar');
+  assert.strictEqual(r.status, 200);
+  assert.match(r.text, /data-feedback data-to="nate@greenautomationsar\.com"/);
+  assert.match(r.text, /data-page="Calendar"/);
+  const bad = await s.request('/feedback?from=<script>');
+  assert.match(bad.text, /data-page="Not said"/);
+  assert.ok(!/Maple Ridge|Sarah Sample/.test(r.text.split('<main')[1].split('</main>')[0]), 'no job or client names on the form');
+  await s.close();
+});

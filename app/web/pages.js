@@ -31,6 +31,7 @@ function layout(ctx, { title, nav, body }) {
 <header class="top"><a class="brand" href="/"><img src="/public/icon.svg" alt="" width="32" height="32"><span>Oak &amp; Stone</span></a>
 <nav aria-label="Main">${link('desk', '/', 'My Desk')}${link('calendar', '/calendar', 'Calendar')}${link('meetings', '/meetings', 'Meetings')}
 <a href="${url('/emails', filters)}" class="${nav === 'emails' ? 'on' : ''}">Emails${waiting ? html` <span class="count">${waiting}</span>` : ''}</a></nav>
+<a class="status ${nav === 'feedback' ? 'on' : ''}" href="${url('/feedback', { from: nav === 'feedback' ? '' : nav || 'job' })}">Feedback</a>
 <a class="status ${nav === 'settings' ? 'on' : ''}" href="/settings">${cfg.employee || 'Settings'}${issues ? html` <span class="count warn" title="Things to check">${issues}</span>` : ''}</a></header>
 <main id="content" tabindex="-1">
 ${cfg.allowSaves ? '' : html`<p class="banner">View only. Ticking items and changing email status is turned off on this computer.</p>`}
@@ -304,4 +305,17 @@ ${snap.conflicts.length ? html`<section class="panel"><h2>Conflicting copies</h2
 <section class="panel"><h2>About syncing</h2><p>The dashboard reads the copy of the vault on this computer. It cannot tell whether OneDrive is up to date. “Saved” means saved on this computer. If two computers change the same note at the same moment, OneDrive may keep both or only one.</p></section>` });
 }
 
-module.exports = { deskPage, calendarPage, meetingsPage, notePage, jobPage, emailsPage, settingsPage, url };
+const PAGE_NAMES = { desk: 'My Desk', calendar: 'Calendar', meetings: 'Meetings', emails: 'Emails', job: 'A job page', settings: 'Settings' };
+
+function feedbackPage(ctx, version, from) {
+  const { cfg } = ctx;
+  const mine = cfg.employees.find((e) => e.name === cfg.employee);
+  return layout(ctx, { title: 'Feedback', nav: 'feedback', body: html`
+<h1>Tell us what to change</h1>
+<section class="panel note"><label for="feedback">What do you not like, or what is not working?</label>
+<textarea id="feedback" rows="7" maxlength="4000"></textarea>
+<p><button type="button" class="btn primary" data-feedback data-to="${cfg.supportEmail}" data-from="${mine ? mine.email : ''}" data-who="${cfg.employee}" data-page="${Object.hasOwn(PAGE_NAMES, from) ? PAGE_NAMES[from] : 'Not said'}" data-version="${version}">Write the email</button></p>
+<p class="muted">This opens Gmail with your message to Green Automations. Check it and press Send. Nothing from the vault is added.</p></section>` });
+}
+
+module.exports = { feedbackPage, deskPage, calendarPage, meetingsPage, notePage, jobPage, emailsPage, settingsPage, url };

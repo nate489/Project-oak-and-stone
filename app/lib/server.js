@@ -148,6 +148,7 @@ function createApp(cfg, { log = () => {} } = {}) {
     if (route === '/') page = pages.deskPage(ctx);
     else if (route === '/calendar') page = pages.calendarPage(ctx, q);
     else if (route === '/meetings') page = pages.meetingsPage(ctx, q);
+    else if (route === '/feedback') page = pages.feedbackPage(ctx, VERSION, q.get('from'));
     else if (route === '/emails') page = pages.emailsPage(ctx);
     else if (route === '/settings') page = pages.settingsPage(ctx, { version: VERSION, backupDir: path.join(cfg.dataDir, 'backups') });
     else if (route === '/note') page = pages.notePage(ctx, q.get('rel'));

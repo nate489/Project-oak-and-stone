@@ -4,6 +4,8 @@ A local web page that shows the company's Obsidian vault: tasks, calendar, meeti
 and emails waiting for review. One copy runs on each person's computer. **Not approved for
 customer use yet** — see [docs/RELEASE.md](docs/RELEASE.md).
 
+- A **Feedback** button on every page opens an email to Green Automations; the person sends it.
+  Changes go back to them as a signed update (docs/INSTALL.md).
 - No cloud hosting, no database, no accounts, no paid services, no recorder, no built-in chat.
 - Reads the vault on the computer. Can tick a task and change an email's status, nothing else.
   Saving is **off** until someone turns it on.

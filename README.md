@@ -1,19 +1,14 @@
 # Project Oak and Stone
 
-Hi! This is where we keep our project. You don't need to know how to code to use this page.
+The Oak & Stone dashboard. It lives in the [app](app) folder.
 
-## 1. Read your job
-- [Zack, click here](Zack%27s%20Project)
-- [Matthan, click here](Matthans%20project)
+| I want to | Open |
+|---|---|
+| See what it does | [app/README.md](app/README.md) |
+| Install it or update it | [app/docs/INSTALL.md](app/docs/INSTALL.md) |
+| Know what is not finished | [app/docs/RELEASE.md](app/docs/RELEASE.md) |
+| Find the earlier plan and job notes | [archive](archive) |
 
-## 2. Turn in your work
-1. Click your name: [Zack](Done/Zack) or [Matthan](Done/Matthan)
-2. Click **Add file** (near the top right)
-3. Click **Upload files**
-4. Drag your file onto the page
-5. Click the green **Commit changes** button (this means "save")
+**Not ready for the customer yet.** It has not been tested on Windows or with real OneDrive.
 
-## The plan
-What we're building will be in [Final Report](Final%20Report). It's not there yet.
-
-**Never upload passwords.**
+**Never upload passwords, signing keys or customer files.**

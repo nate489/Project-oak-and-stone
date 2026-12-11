@@ -577,3 +577,37 @@ test('an update whose version number is a folder trick is refused before anythin
   assert.ok(fs.existsSync(path.join(root, 'versions', version, 'server.js')));
   assert.ok(fs.existsSync(path.join(root, 'current.txt')));
 });
+
+// ---- Second review, round 3: the server ----
+test('a web address that cannot be understood is refused, not reported as a fault', async () => {
+  const s = await start();
+  try {
+    for (const target of ['//', '//[', '//a:b', 'http://[/']) {
+      const reply = await new Promise((resolve, reject) => {
+        const c = net.connect(s.port, '127.0.0.1', () => c.write(`GET ${target} HTTP/1.1\r\nHost: 127.0.0.1:${s.port}\r\nConnection: close\r\n\r\n`));
+        let got = '';
+        c.on('data', (d) => { got += d; });
+        c.on('close', () => resolve(got.split('\r\n')[0]));
+        c.on('error', reject);
+      });
+      assert.match(reply, / (400|404) /, target);
+    }
+  } finally { await s.close(); }
+});
+
+test('losing the race to create the access key keeps the key already on disk', () => {
+  const dir = tmp();
+  const first = accessKey(dir);
+  const real = fs.readFileSync;
+  let missed = false;
+  // The other program wrote the file between our look and our write.
+  fs.readFileSync = (...args) => {
+    if (!missed && String(args[0]).endsWith('access.key')) { missed = true; throw Object.assign(new Error('gone'), { code: 'ENOENT' }); }
+    return real(...args);
+  };
+  try {
+    assert.strictEqual(accessKey(dir), first);
+  } finally { fs.readFileSync = real; }
+  fs.writeFileSync(path.join(dir, 'access.key'), 'cut sho');
+  assert.match(accessKey(dir), /^[0-9a-f]{48}$/);
+});

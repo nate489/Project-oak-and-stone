@@ -32,13 +32,25 @@ const HEADERS = {
 /** A random key kept beside the settings, inside this account's own profile. */
 function accessKey(dataDir) {
   const file = path.join(dataDir, 'access.key');
-  try {
-    const existing = fs.readFileSync(file, 'utf8').trim();
-    if (/^[0-9a-f]{48}$/.test(existing)) return existing;
-  } catch { /* first start */ }
+  const saved = () => {
+    try {
+      const text = fs.readFileSync(file, 'utf8').trim();
+      return /^[0-9a-f]{48}$/.test(text) ? text : null;
+    } catch { return null; } // first start
+  };
+  const existing = saved();
+  if (existing) return existing;
   const fresh = crypto.randomBytes(24).toString('hex');
   fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(file, fresh, { mode: 0o600 });
+  try {
+    // "wx": the dashboard and the desktop icon can both be first, and must end up with one key.
+    fs.writeFileSync(file, fresh, { mode: 0o600, flag: 'wx' });
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+    const theirs = saved();
+    if (theirs) return theirs;
+    fs.writeFileSync(file, fresh, { mode: 0o600 }); // what is there is damaged
+  }
   return fresh;
 }
 
@@ -127,7 +139,8 @@ function createApp(cfg, { log = () => {} } = {}) {
     const hosts = [`${HOST}:${port}`, `localhost:${port}`];
     // Refusing other Host names blocks DNS-rebinding pages from reading the vault.
     if (!hosts.includes(req.headers.host)) return send(res, 421, 'Wrong address', 'text/plain');
-    const parsed = new URL(req.url, `http://${HOST}`);
+    let parsed;
+    try { parsed = new URL(req.url, `http://${HOST}`); } catch { return send(res, 400, 'Bad request', 'text/plain'); }
     const route = parsed.pathname;
 
     // The desktop icon proves who is asking: only this Windows or Mac account can read the key file.

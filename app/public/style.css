@@ -10,6 +10,8 @@ body { margin: 0; background: var(--bg); }
 a { color: var(--brand); }
 :focus-visible { outline: 3px solid var(--copper); outline-offset: 2px; }
 h1 { font-size: 1.45rem; margin: 0 0 14px; }
+/* A long job or note name with no spaces wraps instead of pushing the page sideways. */
+h1, h2 { overflow-wrap: anywhere; }
 h2 { font-size: 1.05rem; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
 h3, h4, h5 { font-size: 1rem; margin: 12px 0 4px; }
 .skip { position: absolute; left: -999px; } .skip:focus { left: 8px; top: 8px; background: var(--surface); padding: 6px 10px; z-index: 5; }

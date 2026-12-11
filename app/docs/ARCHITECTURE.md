@@ -25,7 +25,8 @@ A save changes one checkbox character or one `status:` value, and only in
 `Jobs/Active|Pre-Construction/<job>/Logs|Outreach/*.md`.
 
 1. Saving is off unless `allowSaves` is true.
-2. The path must be a real file inside the vault, reached through no link or junction.
+2. The request must carry the access key cookie and page token, and the path must be a real file
+   inside the vault, reached through no link or junction.
 3. The request says the wanted state and the exact line the person saw; it is not a toggle.
 4. Refused if the note changed, has a conflict copy, was edited in the last 15 seconds by someone
    else, or is not clean UTF-8.

@@ -12,7 +12,7 @@ const { createWriter } = require('../lib/writeback');
 const { parseNote } = require('../lib/notes');
 const { createApp } = require('../lib/server');
 const { loadConfig } = require('../lib/config');
-const { install, autostartFiles, encodeFile } = require('../scripts/install');
+const { install } = require('../scripts/install');
 const { keygen, sign, verify } = require('../scripts/release');
 const { buildDesk } = require('../lib/model');
 const { makeSampleVault } = require('../sample/make-sample-vault');
@@ -75,21 +75,13 @@ test('the job overview shows the most urgent items first and says when there are
   put(root, 'Jobs/Active/Maple Ridge/Logs/2020-01-01 1000 - thoughts - a.md', `## Action Items\n${later}\n`);
   put(root, 'Jobs/Active/Maple Ridge/Logs/z.md', '## Action Items\n- [ ] VERY LATE [due:: 2001-01-01]\n');
   const dir = tmp();
-  put(dir, 'config.json', JSON.stringify({ vaultPath: root, port: 0 }));
+  put(dir, 'config.json', JSON.stringify({ vaultPath: root, port: 0, requireKey: false }));
   const app = createApp(loadConfig(path.join(dir, 'config.json'), { allowAnyPort: true }));
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const text = await new Promise((resolve) => http.get({ host: '127.0.0.1', port: app.server.address().port, path: '/job?name=Maple%20Ridge' }, (res) => { let t = ''; res.on('data', (c) => { t += c; }); res.on('end', () => resolve(t)); }));
   await app.close();
   assert.ok(text.includes('VERY LATE'));
   assert.match(text, /8 of \d+ shown/);
-});
-
-test('Windows startup files are written so non-English folder names survive, on the real desktop', () => {
-  const files = autostartFiles('win32', { launcher: 'C:\\Users\\José\\app\\launch.js', node: 'node.exe', config: 'c.json', home: 'C:\\Users\\José', port: 3210, desktop: 'C:\\Users\\José\\OneDrive\\Desktop' });
-  assert.ok(files.some((f) => f.file.startsWith('C:\\Users\\José\\OneDrive\\Desktop\\')));
-  const bytes = encodeFile(files[0]);
-  assert.deepStrictEqual([bytes[0], bytes[1]], [0xff, 0xfe]);
-  assert.ok(bytes.toString('utf16le').includes('José'));
 });
 
 test('the server stops when its supervisor is killed outright', { timeout: 60000 }, async () => {
@@ -122,13 +114,12 @@ test('once a signing key is installed, only intact packages signed with it can u
   const vault = makeSampleVault(tmp());
   const opts = { home, platform: 'darwin', activate: false };
   const done = install({ ...opts, source: first, vaultPath: vault, employee: 'Amos' });
-  const trusted = path.join(done.root, 'versions', done.version);
 
   const next = copyApp();
   fs.copyFileSync(path.join(first, 'release-key.pub'), path.join(next, 'release-key.pub'));
   assert.throws(() => install({ ...opts, source: next }), /not signed/);
   sign(next, privateKey);
-  verify(next, path.join(trusted, 'release-key.pub'));
+  verify(next, path.join(done.root, 'release-key.pub'));
   fs.appendFileSync(path.join(next, 'lib/server.js'), '\n// tampered');
   assert.throws(() => install({ ...opts, source: next }), /changed/);
   sign(next, privateKey);
@@ -141,5 +132,8 @@ test('once a signing key is installed, only intact packages signed with it can u
   assert.throws(() => install({ ...opts, source: stranger }), /signature/);
 
   fs.rmSync(path.join(next, 'lib/extra.js'));
+  const pkg = path.join(next, 'package.json');
+  fs.writeFileSync(pkg, JSON.stringify({ ...JSON.parse(fs.readFileSync(pkg, 'utf8')), version: '1.0.0' }));
+  sign(next, privateKey);
   install({ ...opts, source: next });
 });

@@ -27,6 +27,7 @@
     busy++;
     try {
       const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-oak-token': token }, body: JSON.stringify(body) });
+      if (res.status === 401) return { ok: false, message: 'Not saved: open the dashboard again from the desktop icon.' };
       const out = await res.json();
       if (out.status === 'reload') { say(out.message); setTimeout(() => location.reload(), 1200); }
       return out;

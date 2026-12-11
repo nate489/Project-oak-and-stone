@@ -24,7 +24,7 @@ async function measure(extraJobs, logsPerJob) {
   const warm = ms(t);
 
   const dir = tmp();
-  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ vaultPath: root, port: 0 }));
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ vaultPath: root, port: 0, requireKey: false }));
   const app = createApp(loadConfig(path.join(dir, 'config.json'), { allowAnyPort: true }));
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const port = app.server.address().port;

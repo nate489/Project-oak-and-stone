@@ -10,10 +10,10 @@
 
 ## Remaining risks
 1. Saving through OneDrive from two computers. Mitigation: view only by default.
-2. Windows behaviour (online-only files, startup script, scheduled task; VBScript is being retired
-   by Microsoft).
+2. Windows behaviour has never been run: scheduled task, startup shortcut, hidden start
+   (`conhost --headless`, a widely used but undocumented switch), uninstall, OneDrive online-only files.
 3. macOS may block background Node from reading the OneDrive folder.
-4. Any program or account on the same computer can open the page.
+4. A hostile program already on the computer is not defended against (THREAT_MODEL.md).
 
 ## Independent review checklist (a human engineer)
 - [ ] `lib/writeback.js` and `lib/conflicts.js`: can any input lose or damage a note?
@@ -24,7 +24,10 @@
 
 ## Customer acceptance checklist
 - [ ] Windows or Mac confirmed for each computer
-- [ ] Install, desktop icon, starts after restart, comes back after ending Node
+- [ ] Install as the normal (non-administrator) user with no warning about the scheduled task
+- [ ] Desktop icon opens it; no black window flashes, including after 10 minutes
+- [ ] Starts after restart, comes back after ending Node, including on battery
+- [ ] Uninstall from the installed tools folder removes everything but settings, then install again
 - [ ] No "Skipped a link" or other warnings on the real vault
 - [ ] Items, events, emails and meetings match the current dashboard, side by side
 - [ ] Gmail "Edit & send" opens the right account

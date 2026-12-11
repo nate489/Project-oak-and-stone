@@ -1,6 +1,7 @@
 {
   "vaultPath": "C:\\Users\\YOUR-NAME\\OneDrive - Company\\Oak & Stone Construction\\1. Oak & Stone Vault",
   "port": 3210,
+  "requireKey": true,
   "supportEmail": "nate@greenautomationsar.com",
   "employee": "Amos",
   "allowSaves": false,

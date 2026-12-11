@@ -30,8 +30,11 @@ function createVault(root, { computerNames = [] } = {}) {
         const out = [];
         for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
           if (e.name.startsWith('.') || e.name.startsWith('~$')) continue;
-          if (e.isSymbolicLink()) { warn(`${rel}/${e.name}`, 'Skipped a link: only real files inside the vault are read.'); continue; }
-          out.push(e);
+          if (!e.isSymbolicLink()) { out.push(e); continue; }
+          // Windows lists OneDrive placeholder files as links too; asking about the file itself tells them apart.
+          const st = await fsp.lstat(path.join(root, rel, e.name)).catch(() => null);
+          if (!st || st.isSymbolicLink()) { warn(`${rel}/${e.name}`, 'Skipped a link: only real files inside the vault are read.'); continue; }
+          out.push({ name: e.name, isFile: () => st.isFile(), isDirectory: () => st.isDirectory() });
         }
         return out;
       } catch (err) {

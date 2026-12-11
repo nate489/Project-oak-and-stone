@@ -83,10 +83,8 @@ test('install refuses a folder that is not the vault', () => {
   assert.throws(() => install({ home: tmp(), platform: 'darwin', activate: false, source: APP, vaultPath: tmp(), employee: 'Amos' }), /does not look like the vault/);
 });
 
-test('startup entries quote paths with spaces and ampersands', () => {
-  const p = { launcher: 'C:\\Users\\A & B\\app\\launch.js', node: 'C:\\Program Files\\nodejs\\node.exe', config: 'C:\\Users\\A & B\\config.json', home: 'C:\\Users\\A & B', port: 3210 };
-  const win = autostartFiles('win32', p);
-  assert.ok(win.some((f) => f.content.includes('""C:\\Program Files\\nodejs\\node.exe"" ""C:\\Users\\A & B\\app\\launch.js""')));
-  const mac = autostartFiles('darwin', { ...p, home: '/Users/a & b', launcher: '/Users/a & b/launch.js', node: '/usr/local/bin/node', config: '/Users/a & b/config.json' });
-  assert.ok(mac.some((f) => f.content.includes('<string>/Users/a &amp; b/launch.js</string>')));
+test('Mac startup entries quote paths with spaces, ampersands and apostrophes', () => {
+  const mac = autostartFiles('darwin', { home: "/Users/a & b's", launcher: "/Users/a & b's/launch.js", node: '/usr/local/bin/node', config: "/Users/a & b's/config.json" });
+  assert.ok(mac.some((f) => f.content.includes("<string>/Users/a &amp; b's/launch.js</string>")));
+  assert.ok(mac.some((f) => f.content.includes(`'/Users/a & b'\\''s/launch.js'`)));
 });

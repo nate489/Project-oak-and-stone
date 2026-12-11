@@ -1,7 +1,7 @@
 # Test results — 2026-12-10
 
 **Environment:** one Mac (Apple M4, Node 22.22.3), synthetic vault only.
-**Automated:** `npm test` → 66 passed, 0 failed.
+**Automated:** `npm test` → 74 passed, 0 failed.
 **Not tested at all:** Windows, real OneDrive, two computers, real autostart, the interactive
 installer window and prompts, a long (multi-day) run, screen readers, other browsers than the
 built-in Chromium one.
@@ -21,6 +21,8 @@ built-in Chromium one.
 | Damaged and hostile notes | 3,000 random inputs, 250 junk files | Passed |
 | Loopback, Host, Origin, token, size, CSP, escaping | `server.test.js`, independent review | Passed |
 | Live refresh, offline notice, undo | browser | Passed |
+| Pages locked without the desktop icon key | `hardening.test.js`; browser | Passed |
+| Windows startup settings, no VBScript | `hardening.test.js` checks the commands only | **Never run on Windows** |
 | Feedback button writes an email to Green Automations | `server.test.js`; browser (link built, Gmail not opened) | Passed |
 | Text contrast, labelled controls, phone width | browser script on My Desk | Passed (one page, not a full audit) |
 | One copy, restart after kill, no orphaned server | `ops`, `review` tests | Passed on Mac |
@@ -46,10 +48,17 @@ location and non-English paths; supervisor lock and orphaned server; false "repl
 backup list; recovery tools out of reach; port clash not detected; wiki-link owners; unclosed code
 block; person filter not explained; email undo; long drafts; removed-note notice; multi-day events.
 
+Then fixed as well: OneDrive files listed as links are now checked and read; the Windows startup no
+longer uses VBScript and runs on battery; pages need a key from the desktop icon.
+
+A second AI review of those changes found that uninstall and same-version updates would likely fail
+on Windows, that a package without a key could switch off update checking, and that nothing started
+the dashboard if Windows refused the scheduled task. All fixed, along with hidden files and older
+versions being accepted.
+
 Open:
-- **OneDrive online-only files on Windows may be seen as links and skipped** (unverified). Settings
-  would show "Skipped a link". First thing to check on a real Windows computer.
-- The 5-minute Windows check may not run on battery. Crash restart still works.
+- Everything Windows-specific is reasoned and unit-checked, never run on Windows.
+- Windows shortcuts may fail to save if the user folder has characters outside the system code page.
 - Everything under `## Draft` goes into the email, as the vault's format intends.
 
-The fixes were tested but not reviewed a second time.
+The last round of fixes was tested but not reviewed again.

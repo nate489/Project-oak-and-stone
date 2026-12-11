@@ -17,14 +17,14 @@ The system may warn about a downloaded script. Approve that one file when asked 
 info → Run anyway*; Mac: *System Settings → Privacy & Security → Open Anyway*). Do not turn any
 protection off. On a Mac, allow Node to read the OneDrive folder if it asks.
 
-It installs for the signed-in person only, adds a desktop icon, starts at login, restarts after a
+It installs for the signed-in person only, adds a desktop icon (open the dashboard with it the first time in each browser), starts at login, restarts after a
 crash and checks every 5 minutes that it is running.
 
 | | Windows | macOS |
 |---|---|---|
 | Program | `%LOCALAPPDATA%\Programs\OakStoneDashboard` | `~/Library/Application Support/OakStoneDashboardApp` |
 | Settings, backups, logs | `%LOCALAPPDATA%\OakStoneDashboard` | `~/Library/Application Support/OakStoneDashboard` |
-| Autostart | Startup folder + task "Oak and Stone Dashboard" | LaunchAgent `com.greenautomations.oakstone` |
+| Autostart | Startup shortcut + scheduled task "Oak and Stone Dashboard" (runs on battery) | LaunchAgent `com.greenautomations.oakstone` |
 
 ## Settings
 To change the vault folder or person, run **Install** again and type **C**.
@@ -42,8 +42,9 @@ Update, Roll back, Restore a note and Uninstall are in the program folder under
 
 ## Update
 Green Automations sends a new signed `app` folder. Open **Update** from the installed tools (not
-from the new folder) and choose it. A package that is unsigned, signed by someone else or changed
-after signing is refused. Settings are kept and the old version stays on disk.
+from the new folder) and choose it. A package that is unsigned, signed by someone else, changed after
+signing or older than the installed one is refused. Every release needs a new `version` in
+`package.json`. Settings are kept and the old version stays on disk.
 
 Signing, once, on Green Automations' computer (keep the private key out of the repository):
 
@@ -70,6 +71,7 @@ Open **Restore a note**, pick a number. The replaced file is backed up too. OneD
 history is the second line of defence. Backups are only on this computer.
 
 ## If something is wrong
+- **"Open the dashboard from its desktop icon":** do that. The icon unlocks that browser.
 - **Page will not load:** open the desktop icon and wait a few seconds, or restart the computer.
   `logs/dashboard.log` and `logs/supervisor.log` are in the settings folder. "port 3210 is already
   in use" means another program has the port: change `port`, then run Install again.

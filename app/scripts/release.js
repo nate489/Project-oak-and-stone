@@ -31,6 +31,7 @@ function keygen(privateFile, appDir = path.join(__dirname, '..')) {
 }
 
 function sign(dir, privateFile) {
+  if (!fs.existsSync(path.join(dir, 'release-key.pub'))) throw new Error('release-key.pub (the public key) is missing, so this release must not be signed.');
   const list = manifest(dir);
   fs.writeFileSync(path.join(dir, 'release.manifest'), list);
   fs.writeFileSync(path.join(dir, 'release.sig'), crypto.sign(null, Buffer.from(list), fs.readFileSync(privateFile)).toString('base64'));
@@ -47,7 +48,7 @@ function verify(dir, trustedKeyFile) {
   if (list !== manifest(dir)) throw new Error('Files in this update were changed after it was signed.');
 }
 
-module.exports = { keygen, sign, verify, FILES };
+module.exports = { keygen, sign, verify, manifest, FILES };
 
 if (require.main === module) {
   const [command, keyFile] = process.argv.slice(2);

@@ -9,13 +9,13 @@ const path = require('path');
 const readline = require('readline');
 const { execFileSync, spawn } = require('child_process');
 const { loadConfig, DEFAULTS } = require('../lib/config');
-const { verify, FILES } = require('./release');
+const { verify, manifest, FILES } = require('./release');
 
 const LABEL = 'com.greenautomations.oakstone';
 const TASK = 'Oak and Stone Dashboard';
 
 function paths(home, platform) {
-  const join = platform === 'win32' ? path.win32.join : path.posix.join;
+  const join = path.join;
   if (platform === 'win32') {
     const local = join(home, 'AppData', 'Local');
     return {
@@ -28,21 +28,20 @@ function paths(home, platform) {
 }
 
 const xml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-// Windows Script Host string literal: quotes are doubled.
-const vbs = (s) => String(s).replace(/"/g, '""');
 const sh = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
-function autostartFiles(platform, { launcher, node, config, home, port, desktop }) {
+/**
+ * What to create for login start and the desktop icon. On Windows these are shortcuts (`args`);
+ * "conhost --headless" runs Node without a console window and without VBScript.
+ */
+function autostartFiles(platform, { launcher, node, config, home, desktop }) {
   const p = paths(home, platform);
   if (desktop) p.desktop = desktop;
-  const url = `http://127.0.0.1:${port}/`;
   if (platform === 'win32') {
-    const run = `Set sh = CreateObject("WScript.Shell")\r\nsh.Run """${vbs(node)}"" ""${vbs(launcher)}"" ""${vbs(config)}""", 0, False\r\n`;
+    const args = `--headless "${node}" "${launcher}" "${config}"`;
     return [
-      { file: path.win32.join(path.win32.dirname(launcher), 'start-hidden.vbs'), content: run },
-      { file: path.win32.join(p.startup, 'Oak and Stone Dashboard.vbs'), content: run },
-      // The desktop icon starts it if needed, waits a moment and opens the browser.
-      { file: path.win32.join(p.desktop, 'Oak & Stone Dashboard.vbs'), content: `${run}WScript.Sleep 1500\r\nsh.Run "${url}"\r\n` },
+      { file: path.join(p.startup, 'Oak and Stone Dashboard.lnk'), args },
+      { file: path.join(p.desktop, 'Oak & Stone Dashboard.lnk'), args: `${args} "open"` },
     ];
   }
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
@@ -56,28 +55,48 @@ function autostartFiles(platform, { launcher, node, config, home, port, desktop 
 </dict></plist>
 `;
   return [
-    { file: path.posix.join(p.startup, `${LABEL}.plist`), content: plist },
-    { file: path.posix.join(p.desktop, 'Oak & Stone Dashboard.command'), content: `#!/bin/sh\nlaunchctl kickstart gui/$(id -u)/${LABEL} 2>/dev/null || (nohup ${sh(node)} ${sh(launcher)} ${sh(config)} >/dev/null 2>&1 &)\nsleep 1\nopen ${sh(url)}\n`, mode: 0o755 },
+    { file: path.join(p.startup, `${LABEL}.plist`), content: plist },
+    { file: path.join(p.desktop, 'Oak & Stone Dashboard.command'), content: `#!/bin/sh\nexec ${sh(node)} ${sh(launcher)} ${sh(config)} open\n`, mode: 0o755 },
   ];
 }
 
-// Windows Script Host reads UTF-8 as the local code page; UTF-16 keeps names like José intact.
-const encodeFile = (f) => (f.file.endsWith('.vbs') ? Buffer.from('\ufeff' + f.content, 'utf16le') : Buffer.from(f.content, 'utf8'));
+// Scripts hold no paths or names: those travel in environment variables, so nothing needs quoting.
+const runPowershell = (script, env = {}) => execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', `$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; ${script}`], { encoding: 'utf8', env: { ...process.env, ...env } }).trim();
 
-const powershell = (script) => execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${script}`], { encoding: 'utf8' }).trim();
+const SHORTCUT = "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:OAK_LNK); $s.TargetPath = Join-Path $env:SystemRoot 'System32\\conhost.exe'; $s.Arguments = $env:OAK_ARGS; $s.IconLocation = $env:OAK_ICON; $s.Save()";
+
+// schtasks.exe cannot allow running on battery or remove the 3-day time limit, so use the cmdlets.
+const REGISTER = [
+  "$a = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\\conhost.exe') -Argument $env:OAK_ARGS",
+  '$t = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)',
+  '$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)',
+  'Register-ScheduledTask -TaskName $env:OAK_TASK -Action $a -Trigger $t -Settings $s -Force | Out-Null',
+  'Start-ScheduledTask -TaskName $env:OAK_TASK',
+].join('; ');
 
 /** OneDrive often moves the Windows desktop, so ask Windows where it is. */
-function realDesktop(platform) {
-  if (platform !== 'win32' || process.platform !== 'win32') return undefined;
-  try { return powershell("[Environment]::GetFolderPath('Desktop')") || undefined; } catch { return undefined; }
+function realDesktop(platform, run) {
+  if (platform !== 'win32') return undefined;
+  try { return run("[Environment]::GetFolderPath('Desktop')") || undefined; } catch { return undefined; }
 }
+
+/** Compares "1.2.0" and "1.2.0-rc.1" style numbers. A release candidate comes before its release. */
+function compareVersions(a, b) {
+  const [x, y] = [a, b].map((v) => { const [main, ...pre] = v.split('-'); return { main, pre: pre.join('-') }; });
+  const order = (m, n) => m.localeCompare(n, 'en', { numeric: true });
+  return order(x.main, y.main) || (x.pre && y.pre ? order(x.pre, y.pre) : (x.pre ? -1 : 0) + (y.pre ? 1 : 0));
+}
+
+/** Starts the dashboard without the operating system's help. A second copy just exits. */
+const launchDirect = (node, launcher, config) => spawn(node, [launcher, config], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 
 const LAUNCHER = `'use strict';
 // Runs whichever version current.txt names. This file never changes between updates.
 const fs = require('fs');
 const path = require('path');
 const version = fs.readFileSync(path.join(__dirname, 'current.txt'), 'utf8').trim();
-require(path.join(__dirname, 'versions', version, 'scripts', 'supervisor.js')).main();
+const script = process.argv[3] === 'open' ? 'open.js' : 'supervisor.js';
+require(path.join(__dirname, 'versions', version, 'scripts', script)).main();
 `;
 
 function stopRunning(p, node) {
@@ -87,11 +106,9 @@ function stopRunning(p, node) {
   } catch { /* not installed or not running */ }
 }
 
-function activateAutostart(platform, p) {
+function activateAutostart(platform, p, node, run) {
   if (platform === 'win32') {
-    const hidden = path.join(p.root, 'start-hidden.vbs');
-    execFileSync('schtasks', ['/Create', '/F', '/SC', 'MINUTE', '/MO', '5', '/TN', TASK, '/TR', `wscript.exe "${hidden}"`], { stdio: 'ignore' });
-    spawn('wscript.exe', [hidden], { detached: true, stdio: 'ignore' }).unref();
+    run(REGISTER, { OAK_TASK: TASK, OAK_ARGS: `--headless "${node}" "${path.join(p.root, 'launch.js')}" "${path.join(p.data, 'config.json')}"` });
   } else {
     const plist = path.join(p.startup, `${LABEL}.plist`);
     const domain = `gui/${process.getuid()}`;
@@ -100,7 +117,7 @@ function activateAutostart(platform, p) {
   }
 }
 
-function install({ source, vaultPath, employee, home = os.homedir(), platform = process.platform, activate = true, node = process.execPath }) {
+function install({ source, vaultPath, employee, home = os.homedir(), platform = process.platform, activate = true, node = process.execPath, run = runPowershell, launch = launchDirect }) {
   const p = paths(home, platform);
   const config = path.join(p.data, 'config.json');
   const fresh = !fs.existsSync(config);
@@ -110,23 +127,35 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
   }
   const { version } = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
   if (!/^[\w.-]+$/.test(version)) throw new Error('Bad version number.');
-  // Once a signing key is installed, an update must carry a valid signature for it.
-  try {
-    const installed = fs.readFileSync(path.join(p.root, 'current.txt'), 'utf8').trim();
-    const key = path.join(p.root, 'versions', installed, 'release-key.pub');
-    if (fs.existsSync(key)) verify(source, key);
-  } catch (err) { if (err.code !== 'ENOENT') throw err; }
+  // Once a signing key is installed, every update must be signed with it. The trusted copy sits
+  // outside the version folders, so neither a keyless package nor Roll back can switch this off.
+  const trusted = path.join(p.root, 'release-key.pub');
+  let installed = '';
+  try { installed = fs.readFileSync(path.join(p.root, 'current.txt'), 'utf8').trim(); } catch { /* first install */ }
+  const target = path.join(p.root, 'versions', version);
+  const reinstall = path.resolve(source) === path.resolve(target);
+  if (fs.existsSync(trusted) && !reinstall) {
+    verify(source, trusted);
+    if (!fs.existsSync(path.join(source, 'release-key.pub'))) throw new Error('This update has no public key in it. Get it from Green Automations.');
+  }
+  if (installed && !reinstall && compareVersions(version, installed) < 0) throw new Error(`This is an older version (${version}) than the one installed (${installed}). To go back, use Roll back.`);
+  const present = fs.existsSync(path.join(target, 'server.js'));
+  if (present && !reinstall && manifest(source) !== manifest(target)) throw new Error('This has the same version number as the installed copy but different files. Ask Green Automations for a new version number.');
   if (activate) stopRunning(p, node);
 
-  const target = path.join(p.root, 'versions', version);
-  const staging = `${target}.new`;
-  fs.rmSync(staging, { recursive: true, force: true });
-  fs.mkdirSync(staging, { recursive: true });
-  for (const item of [...FILES, 'release.manifest', 'release.sig']) {
-    if (fs.existsSync(path.join(source, item))) fs.cpSync(path.join(source, item), path.join(staging, item), { recursive: true });
+  if (!present) {
+    // Built beside the final folder and renamed into place, so a half copy is never used.
+    const staging = `${target}.new`;
+    fs.rmSync(staging, { recursive: true, force: true });
+    fs.mkdirSync(staging, { recursive: true });
+    const visible = (from) => !path.basename(from).startsWith('.');
+    for (const item of [...FILES, 'release.manifest', 'release.sig']) {
+      if (fs.existsSync(path.join(source, item))) fs.cpSync(path.join(source, item), path.join(staging, item), { recursive: true, filter: visible });
+    }
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.renameSync(staging, target);
   }
-  fs.rmSync(target, { recursive: true, force: true });
-  fs.renameSync(staging, target);
+  if (fs.existsSync(path.join(target, 'release-key.pub'))) fs.copyFileSync(path.join(target, 'release-key.pub'), trusted);
 
   let previous = '';
   try { previous = fs.readFileSync(path.join(p.root, 'current.txt'), 'utf8').trim(); } catch { /* first install */ }
@@ -138,19 +167,26 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
   if (fresh) {
     fs.writeFileSync(config, JSON.stringify({
       vaultPath, port: DEFAULTS.port, employee, allowSaves: false, timeZone: DEFAULTS.timeZone,
-      employees: DEFAULTS.employees, nameAliases: DEFAULTS.nameAliases, computerNames: [os.hostname()],
+      requireKey: true, employees: DEFAULTS.employees, nameAliases: DEFAULTS.nameAliases, computerNames: [os.hostname()],
     }, null, 2));
   }
   const { port } = loadConfig(config);
-  for (const f of autostartFiles(platform, { launcher: path.join(p.root, 'launch.js'), node, config, home, port, desktop: realDesktop(platform) })) {
+  for (const f of autostartFiles(platform, { launcher: path.join(p.root, 'launch.js'), node, config, home, desktop: realDesktop(platform, run) })) {
     fs.mkdirSync(path.dirname(f.file), { recursive: true });
-    fs.writeFileSync(f.file, encodeFile(f), { mode: f.mode || 0o644 });
+    if (f.args) run(SHORTCUT, { OAK_LNK: f.file, OAK_ARGS: f.args, OAK_ICON: `${node},0` });
+    else fs.writeFileSync(f.file, f.content, { mode: f.mode || 0o644 });
   }
-  if (activate) activateAutostart(platform, p);
-  return { root: p.root, config, version, port };
+  let warning = '';
+  if (activate) {
+    try { activateAutostart(platform, p, node, run); } catch {
+      warning = 'Windows would not create the scheduled task. It still starts when you sign in, but may not restart by itself if it stops completely. Tell Green Automations.';
+      launch(node, path.join(p.root, 'launch.js'), config);
+    }
+  }
+  return { root: p.root, config, version, port, warning };
 }
 
-function rollback({ home = os.homedir(), platform = process.platform, activate = true, node = process.execPath } = {}) {
+function rollback({ home = os.homedir(), platform = process.platform, activate = true, node = process.execPath, run = runPowershell } = {}) {
   const p = paths(home, platform);
   let previous = '';
   try { previous = fs.readFileSync(path.join(p.root, 'previous.txt'), 'utf8').trim(); } catch { /* none */ }
@@ -159,20 +195,20 @@ function rollback({ home = os.homedir(), platform = process.platform, activate =
   const current = fs.readFileSync(path.join(p.root, 'current.txt'), 'utf8').trim();
   fs.writeFileSync(path.join(p.root, 'current.txt'), previous);
   fs.writeFileSync(path.join(p.root, 'previous.txt'), current);
-  if (activate) activateAutostart(platform, p);
+  if (activate) activateAutostart(platform, p, node, run);
   return previous;
 }
 
-function uninstall({ home = os.homedir(), platform = process.platform, activate = true, node = process.execPath } = {}) {
+function uninstall({ home = os.homedir(), platform = process.platform, activate = true, node = process.execPath, run = runPowershell } = {}) {
   const p = paths(home, platform);
   if (activate) {
     try {
-      if (platform === 'win32') execFileSync('schtasks', ['/Delete', '/F', '/TN', TASK], { stdio: 'ignore' });
+      if (platform === 'win32') run('Unregister-ScheduledTask -TaskName $env:OAK_TASK -Confirm:$false', { OAK_TASK: TASK });
       else execFileSync('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`], { stdio: 'ignore' });
     } catch { /* was not set up */ }
     stopRunning(p, node);
   }
-  for (const f of autostartFiles(platform, { launcher: path.join(p.root, 'launch.js'), node, config: '', home, port: 0, desktop: realDesktop(platform) })) fs.rmSync(f.file, { force: true });
+  for (const f of autostartFiles(platform, { launcher: path.join(p.root, 'launch.js'), node, config: '', home, desktop: realDesktop(platform, run) })) fs.rmSync(f.file, { force: true });
   fs.rmSync(p.root, { recursive: true, force: true });
   return p.data;
 }
@@ -180,7 +216,7 @@ function uninstall({ home = os.homedir(), platform = process.platform, activate 
 function chooseFolder(prompt) {
   try {
     if (process.platform === 'win32') {
-      return powershell(`Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "${prompt}"; if ($d.ShowDialog() -eq "OK") { $d.SelectedPath }`);
+      return runPowershell(`Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "${prompt}"; if ($d.ShowDialog() -eq "OK") { $d.SelectedPath }`);
     }
     return execFileSync('osascript', ['-e', `POSIX path of (choose folder with prompt "${prompt}")`], { encoding: 'utf8' }).trim().replace(/\/$/, '');
   } catch { return ''; }
@@ -241,8 +277,9 @@ async function main() {
   if (!(await answering(done.port, done.version))) {
     throw new Error(`Installed, but the dashboard is not answering on port ${done.port}. Another program may be using it. See logs/dashboard.log in ${path.dirname(done.config)}.`);
   }
+  if (done.warning) console.log(`\nNote: ${done.warning}`);
   console.log(`\nInstalled and running: version ${done.version}.\nUse the "Oak & Stone Dashboard" icon on your desktop.\nTools (update, roll back, restore, uninstall): ${path.join(done.root, 'versions', done.version, 'installers')}`);
 }
 
-module.exports = { install, rollback, uninstall, autostartFiles, encodeFile, paths };
+module.exports = { install, rollback, uninstall, autostartFiles, paths, launchDirect, LABEL, TASK };
 if (require.main === module) main().catch((err) => { console.error(`\nNot completed: ${err.message}`); process.exitCode = 1; });

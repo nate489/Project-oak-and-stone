@@ -10,7 +10,7 @@ function defaultDataDir() {
 }
 
 const DEFAULTS = {
-  vaultPath: '', port: 3210, supportEmail: 'nate@greenautomationsar.com', employee: '', allowSaves: false, quietSeconds: 15, timeZone: 'America/Chicago',
+  vaultPath: '', port: 3210, requireKey: true, supportEmail: 'nate@greenautomationsar.com', employee: '', allowSaves: false, quietSeconds: 15, timeZone: 'America/Chicago',
   employees: [{ name: 'Amos', email: '' }, { name: 'Zack', email: '' }], nameAliases: { Dad: 'Amos' }, computerNames: [],
 };
 
@@ -34,6 +34,7 @@ function loadConfig(file = process.env.OAKSTONE_CONFIG || path.join(defaultDataD
     else problems.push('"port" must be a number from 1024 to 65535.');
   }
   if (typeof raw.supportEmail === 'string' && /^[^\s@<>]+@[^\s@<>]+$/.test(raw.supportEmail)) cfg.supportEmail = raw.supportEmail;
+  if (raw.requireKey === false) cfg.requireKey = false; // development only
   if (raw.allowSaves !== undefined) {
     if (typeof raw.allowSaves === 'boolean') cfg.allowSaves = raw.allowSaves;
     else problems.push('"allowSaves" must be true or false. Saving is off.');

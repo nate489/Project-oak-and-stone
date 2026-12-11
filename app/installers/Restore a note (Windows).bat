@@ -1,4 +1,3 @@
 @echo off
 where node >nul 2>nul || (echo Node.js is not installed. Get the LTS version from nodejs.org, then run this again. & pause & exit /b 1)
-node "%~dp0..\scripts\restore.js" 
-pause
+cd /d "%USERPROFILE%" & node "%~dp0..\scripts\restore.js" & pause & exit /b

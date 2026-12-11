@@ -11,6 +11,8 @@ const pages = require('../web/pages');
 const VERSION = require('../package.json').version;
 const HOST = '127.0.0.1';
 const MAX_BODY = 32 * 1024;
+const COOKIE = 'oak_key';
+const LOCKED = '<!doctype html><meta charset="utf-8"><title>Oak &amp; Stone</title><h1>Open the dashboard from its desktop icon</h1><p>Double-click "Oak &amp; Stone Dashboard" on your desktop. You only need to do this once in each browser.</p>';
 const STALE_MS = 15000; // fallback if a file-system event is missed
 const PUBLIC = {
   '/public/app.js': ['app.js', 'text/javascript; charset=utf-8'],
@@ -27,6 +29,19 @@ const HEADERS = {
   'Cache-Control': 'no-store',
 };
 
+/** A random key kept beside the settings, inside this account's own profile. */
+function accessKey(dataDir) {
+  const file = path.join(dataDir, 'access.key');
+  try {
+    const existing = fs.readFileSync(file, 'utf8').trim();
+    if (/^[0-9a-f]{48}$/.test(existing)) return existing;
+  } catch { /* first start */ }
+  const fresh = crypto.randomBytes(24).toString('hex');
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(file, fresh, { mode: 0o600 });
+  return fresh;
+}
+
 function createApp(cfg, { log = () => {} } = {}) {
   const token = crypto.randomBytes(24).toString('base64url');
   const vault = createVault(cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), { computerNames: cfg.computerNames });
@@ -37,6 +52,10 @@ function createApp(cfg, { log = () => {} } = {}) {
     cfg = { ...cfg, allowSaves: false, problems: [...cfg.problems, err.message] };
     writer = null;
   }
+
+  const key = cfg.requireKey ? accessKey(cfg.dataDir) : null;
+  const matches = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  const hasKey = (req) => !key || String(req.headers.cookie || '').split(';').some((c) => { const [n, v] = c.trim().split('='); return n === COOKIE && matches(v, key); });
 
   let current = null;
   let inflight = null;
@@ -108,6 +127,14 @@ function createApp(cfg, { log = () => {} } = {}) {
     const parsed = new URL(req.url, `http://${HOST}`);
     const route = parsed.pathname;
 
+    // The desktop icon proves who is asking: only this Windows or Mac account can read the key file.
+    if (key && route === '/open' && req.method === 'GET') {
+      if (!matches(parsed.searchParams.get('key'), key)) return send(res, 401, LOCKED);
+      res.writeHead(303, { ...HEADERS, 'Set-Cookie': `${COOKIE}=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`, Location: '/', 'Content-Length': 0 });
+      return res.end();
+    }
+    if (route !== '/api/health' && !Object.hasOwn(PUBLIC, route) && !hasKey(req)) return send(res, 401, LOCKED);
+
     if (req.method === 'POST') {
       if (!['/api/task', '/api/email', '/api/dismiss'].includes(route)) return json(res, 404, { message: 'Not found' });
       if (req.headers.origin !== `http://${req.headers.host}` || !tokenOk(req.headers['x-oak-token'])) {
@@ -178,4 +205,4 @@ function createApp(cfg, { log = () => {} } = {}) {
   return { server, close, host: HOST, port: cfg.port, snapshot, version: VERSION };
 }
 
-module.exports = { createApp };
+module.exports = { createApp, accessKey };

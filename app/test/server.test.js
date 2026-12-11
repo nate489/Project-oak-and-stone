@@ -18,7 +18,7 @@ async function start(overrides = {}) {
   const dataDir = tmp();
   const file = path.join(dataDir, 'config.json');
   fs.writeFileSync(file, JSON.stringify({
-    vaultPath: root, port: 0, employee: 'Amos', allowSaves: true, quietSeconds: 0,
+    vaultPath: root, port: 0, requireKey: false, employee: 'Amos', allowSaves: true, quietSeconds: 0,
     employees: [{ name: 'Amos', email: 'amos@example.com' }, { name: 'Zack', email: 'zack@example.com' }], ...overrides,
   }));
   const app = createApp(loadConfig(file, { allowAnyPort: true }));

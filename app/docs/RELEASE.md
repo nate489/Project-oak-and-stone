@@ -12,8 +12,9 @@
 1. Saving through OneDrive from two computers. Mitigation: view only by default.
 2. Windows behaviour has never been run: scheduled task, startup shortcut, hidden start
    (`conhost --headless`, a widely used but undocumented switch), uninstall, OneDrive online-only files.
-3. macOS may block background Node from reading the OneDrive folder.
-4. A hostile program already on the computer is not defended against (THREAT_MODEL.md).
+3. It runs only while the person is signed in to Windows. It does not start before sign-in; OneDrive does not sync before sign-in either.
+4. macOS may block background Node from reading the OneDrive folder.
+5. A hostile program already on the computer is not defended against (THREAT_MODEL.md).
 
 ## Independent review checklist (a human engineer)
 - [ ] `lib/writeback.js` and `lib/conflicts.js`: can any input lose or damage a note?
@@ -34,6 +35,12 @@
 - [ ] Send one test from **Feedback** and confirm Green Automations receives it
 - [ ] **Two computers:** tick different items in one note at the same time; tick while the other
       computer is offline; confirm nothing is lost silently
+- [ ] Update **while the dashboard is running**: the new version answers within seconds, not after 5 minutes
+- [ ] The folder picker appears in front of the black window, for Install and Update
+- [ ] With antivirus and "Controlled folder access" as they have it: install and update finish
+- [ ] Sleep, wake and a pulled network cable: the page recovers by itself
+- [ ] A second Windows account cannot open the dashboard
+- [ ] Leave it running for several working days; check memory and `logs`
 - [ ] Restore a note from a backup
 - [ ] Update with a signed package, then roll back
 - [ ] Only then set `allowSaves` to `true`

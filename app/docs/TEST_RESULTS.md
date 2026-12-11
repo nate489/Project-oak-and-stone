@@ -1,7 +1,7 @@
 # Test results — 2026-12-10
 
 **Environment:** one Mac (Apple M4, Node 22.22.3), synthetic vault only.
-**Automated:** `npm test` → 74 passed, 0 failed.
+**Automated:** `npm test` → 101 passed, 0 failed.
 **Not tested at all:** Windows, real OneDrive, two computers, real autostart, the interactive
 installer window and prompts, a long (multi-day) run, screen readers, other browsers than the
 built-in Chromium one.
@@ -61,4 +61,20 @@ Open:
 - Windows shortcuts may fail to save if the user folder has characters outside the system code page.
 - Everything under `## Draft` goes into the email, as the vault's format intends.
 
-The last round of fixes was tested but not reviewed again.
+## Five-round quality review (same day, by the developing AI, so not independent)
+
+| Round | Method | Found and fixed |
+|---|---|---|
+| 1 | Read every source file; reproduced each suspect with a failing test | Odd characters in key or token caused errors; slow first read made the icon open a locked page; icon could give the key to an impostor on the port; stop returned early; damaged state file broke every page; "I have checked these" stopped watching other saves; roll back and install could leave nothing running; version file and restore could be left half written; wrong signing key accepted; two page glitches |
+| 2 | Random hostile notes, pages and requests | One badly formed line could stall page loads for minutes |
+| 3 | Real install, update, kill, lost-folder and failed-save drills | Temporary files left after a power cut; an update could restart the old version |
+| 4 | Changed the code on purpose to see if tests notice; drove the browser | Typed search text wiped by refresh; old refresh could overwrite newer content; "locked" shown as "restarting"; undo offered for someone else's tick; safety checks with no test (tests added) |
+| 5 | Re-read every change; repeated the drills | Round 1's stop fix would not have worked with Windows pipes; job link lost on different capitals; cryptic message for a wrong update folder |
+
+Drills repeated on the final code: 19 install, crash and failed-save scenarios (including 60 kills
+in the middle of saving, note always whole); crawl of 900 pages with hostile content; no errors or
+script injection; memory flat over 6,000 requests. These drills are scripts used once during the
+review and are not part of `npm test`.
+
+Round 5 still found defects, so the review had not run dry: two clean passes in a row were never
+reached. No human engineer has reviewed any of it.

@@ -16,7 +16,7 @@ other machines, and the text inside notes (it can come from emails, documents or
 | Oversized or broken input | 32 KB request limit, 2 MB note limit, timeouts | a vault with very many large notes uses much memory |
 | Sensitive text in logs | logs hold codes, paths and times only | file names include job names |
 | Tampered install or update files | no downloads at install; updates run from the installed copy must be signed (Ed25519) | the first install is not verified; get it only from Green Automations. The signing key must be made and kept safe |
-| Another **user account** on the same computer | pages and saves need a random key kept in the owner's profile, given to the browser by the desktop icon | a program run by another account could grab the port first and trick the icon or collect the browser cookie |
+| Another **user account** on the same computer | pages and saves need a random key kept in the owner's profile, given to the browser by the desktop icon | the icon only gives the key to a program that proves it can read it, but a program run by another account that holds the port could still collect the cookie from an open tab |
 | Another **program run by the same person** | not defended | it can read the vault files directly anyway. Browsers send the cookie to any local port, so a local web server the person visits would receive it |
 
 The person filters (Everyone / Amos / Zack) are for convenience, not permission.

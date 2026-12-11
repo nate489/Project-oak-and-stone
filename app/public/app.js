@@ -51,7 +51,7 @@
     const out = await save('/api/email', { ...email, to });
     await refresh(true);
     if (!out.ok) return say(out.message, { error: true });
-    say(out.message, undoable ? { undo: () => setEmail({ rel: email.rel, from: to }, 'pending', false) } : {});
+    say(out.message, undoable && out.status !== 'already' ? { undo: () => setEmail({ rel: email.rel, from: to }, 'pending', false) } : {});
   }
 
   const TYPED = 'textarea[id], .search input:not([type="hidden"])';
@@ -149,8 +149,10 @@
       const question = box.value.trim();
       if (!question) { box.focus(); return say('Type your question first.'); }
       const text = `About the job "${box.dataset.job}": ${question}\n\nRead the notes in 1. Oak & Stone Vault/${box.dataset.folder}/ before answering. Do not save or send anything.`;
+      // Start copying while this page still has the focus, then open Claude within the same click.
+      const copying = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'));
       window.open('https://claude.ai/new', '_blank', 'noopener');
-      try { await navigator.clipboard.writeText(text); say('Question copied. Paste it into Claude and send.'); } catch { say('Could not copy. Copy your question by hand.', { error: true }); }
+      try { await copying; say('Question copied. Paste it into Claude and send.'); } catch { say('Could not copy. Copy your question by hand.', { error: true }); }
     }
   });
 

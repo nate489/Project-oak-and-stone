@@ -400,3 +400,103 @@ test('choosing the wrong folder for an update gives a plain answer', () => {
   fs.writeFileSync(path.join(wrong, 'package.json'), '{"version":"9.0.0"}');
   assert.throws(() => install({ ...quiet, source: wrong }), /Choose the "app" folder/);
 });
+
+// ---- Second review, round 1: what the vault guide allows must never silently disappear ----
+const { parseNote } = require('../lib/notes');
+const addLog = (root, name, items) => {
+  const dir = path.join(root, 'Jobs', 'Active', fs.readdirSync(path.join(root, 'Jobs', 'Active'))[0], 'Logs');
+  const file = path.join(dir, `${name}.md`);
+  fs.writeFileSync(file, `---\ntype: log\nlog_type: meeting\ndate: 2026-01-05\nauthor: Amos\n---\n# ${name}\n## Action Items\n${items}\n`);
+  return path.relative(root, file).split(path.sep).join('/');
+};
+
+test('a numbered checklist under Action Items is shown and can be ticked', async () => {
+  const s = await start();
+  try {
+    const rel = addLog(s.root, '2026-01-05 0900 - Meeting - Numbered', '1. [ ] Order numbered widget [owner:: Amos]');
+    assert.match((await s.request('/note?rel=' + encodeURIComponent(rel))).text, /data-raw="1\. \[ \] Order numbered widget/);
+    const res = await s.post('/api/task', { rel, line: 9, raw: '1. [ ] Order numbered widget [owner:: Amos]', done: true });
+    assert.strictEqual(JSON.parse(res.text).status, 'saved');
+    assert.match(fs.readFileSync(path.join(s.root, rel), 'utf8'), /^1\. \[x\] Order numbered widget/m);
+  } finally { await s.close(); }
+});
+
+test('an item with a mark the dashboard cannot read is reported, not silently dropped', async () => {
+  const s = await start();
+  try {
+    addLog(s.root, '2026-01-05 0900 - Meeting - Half done', '- [/] Half finished roofing [owner:: Amos]');
+    assert.match((await s.request('/settings')).text, /Half done\.md<\/strong><br>1 item under Action Items has a mark/);
+  } finally { await s.close(); }
+});
+
+test('a phone number with an extension or a second number dials only the first number', async () => {
+  const s = await start();
+  try {
+    const rel = addLog(s.root, '2026-01-05 0900 - Meeting - Phones', [
+      '- [ ] A [kind:: call] [phone:: 479-555-0100 x12]',
+      '- [ ] B [kind:: call] [phone:: (479) 555-0111 / 479-555-0122]',
+      '- [ ] C [kind:: call] [phone:: +1 479.555.0133]'].join('\n'));
+    const page = (await s.request('/note?rel=' + encodeURIComponent(rel))).text;
+    assert.deepStrictEqual([...page.matchAll(/href="tel:([^"]*)"/g)].map((m) => m[1]), ['4795550100', '4795550111', '+14795550133']);
+  } finally { await s.close(); }
+});
+
+test('two conflicting copies are described in correct words', async () => {
+  const s = await start();
+  try {
+    const rel = addLog(s.root, 'Plural', '- [ ] a');
+    for (const n of [1, 2]) fs.copyFileSync(path.join(s.root, rel), path.join(s.root, rel.replace(/\.md$/, `-DESKTOP-AB${n}.md`)));
+    const page = (await s.request('/')).text;
+    assert.doesNotMatch(page, /copys/);
+    assert.match(page, /conflicting copies found/);
+  } finally { await s.close(); }
+});
+
+test('an owner written in different capitals shows on the job page as it does on My Desk', async () => {
+  const s = await start();
+  try {
+    const rel = addLog(s.root, 'Capitals', '- [ ] Capital check item [owner:: amos]');
+    const job = rel.split('/')[2];
+    assert.match((await s.request('/?person=Amos')).text, /Capital check item/);
+    assert.match((await s.request(`/job?name=${encodeURIComponent(job)}&tab=actions&person=Amos`)).text, /Capital check item/);
+  } finally { await s.close(); }
+});
+
+/** Runs the real page script against a stand-in browser, and returns a way to press its buttons. */
+function pageScript({ answer = {}, onOpen = () => {}, writeText = async () => {}, value = 'text' } = {}) {
+  const handlers = {};
+  const toast = { hidden: true, className: '', text: '', buttons: [], replaceChildren(n) { this.text = n.text; this.buttons = []; }, append(b) { this.buttons.push(b); } };
+  const box = { value, dataset: { job: 'Job', folder: 'Jobs/Active/Job' }, focus() {} };
+  const document = {
+    hidden: false, activeElement: null,
+    querySelector: () => ({ content: 'x' }), querySelectorAll: () => [],
+    getElementById: (id) => (id === 'toast' ? toast : box),
+    createTextNode: (text) => ({ text }), createElement: () => ({ addEventListener() {} }),
+    addEventListener: (type, fn) => { handlers[type] = fn; },
+  };
+  require('vm').runInNewContext(fs.readFileSync(path.join(APP, 'public', 'app.js'), 'utf8'), {
+    document, location: { href: 'http://x/' }, navigator: { clipboard: { writeText } }, window: { open: onOpen },
+    fetch: async () => ({ status: 200, ok: false, json: async () => answer }), setTimeout: () => 0, clearTimeout() {}, URLSearchParams, confirm: () => true,
+  });
+  const press = (attribute, dataset = {}) => {
+    const el = { disabled: false, dataset, matches: (s) => s === `[${attribute}]` };
+    return handlers.click({ target: { closest: () => el } });
+  };
+  return { toast, press };
+}
+
+test('denying an email someone else already denied offers no Undo', async () => {
+  const page = pageScript({ answer: { ok: true, status: 'already', message: 'Already saved.' } });
+  await page.press('data-email', { rel: 'r', from: 'pending', to: 'denied' });
+  assert.strictEqual(page.toast.text, 'Already saved.');
+  assert.strictEqual(page.toast.buttons.length, 0);
+});
+
+test('Copy and open Claude copies before the new tab takes the focus away', async () => {
+  let opened = false;
+  // Browsers refuse clipboard writes from a page that has just lost focus.
+  const page = pageScript({ onOpen: () => { opened = true; }, writeText: async () => { if (opened) throw new Error('Document is not focused'); } });
+  await page.press('data-ask');
+  assert.ok(opened);
+  assert.strictEqual(page.toast.text, 'Question copied. Paste it into Claude and send.');
+});

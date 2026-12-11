@@ -1,7 +1,9 @@
 'use strict';
 const { parseFrontmatter } = require('./frontmatter');
 
-const CHECKBOX = /^(\s*[-*+] \[)([ xX])(\] )(.*)$/;
+const CHECKBOX = /^(\s*(?:[-*+]|\d{1,9}[.)]) \[)([ xX])(\] )(.*)$/;
+// A box with some other mark ("[/]", "[-]"): not ours to interpret, but it must not vanish unnoticed.
+const OTHER_MARK = /^\s*(?:[-*+]|\d{1,9}[.)]) \[[^ xX\]]\](\s|$)/;
 // No part of this may overlap another or run past the next "[", or one bad line stalls the page.
 const FIELD = /\[([A-Za-z_][\w-]*)::((?:[^\[\]]|\[\[[^\[\]]*\]\]|\[[^\[\]]*\])*)\]/g;
 
@@ -19,6 +21,7 @@ function parseNote(text) {
   let section = null;
   let fence = false;
   let current = null;
+  let unread = 0;
 
   const finish = () => {
     if (!current) return;
@@ -46,14 +49,15 @@ function parseNote(text) {
     if (box) {
       finish();
       current = { item: { line: i + 1, raw: line, done: box[2] !== ' ' }, parts: [box[4]] };
-    } else if (current && /^\s+\S/.test(line) && !/^\s*[-*+] /.test(line)) {
+    } else if (current && /^\s+\S/.test(line) && !/^\s*(?:[-*+]|\d{1,9}[.)]) /.test(line)) {
       current.parts.push(line.trim());
     } else {
+      if (OTHER_MARK.test(line)) unread++;
       finish();
     }
   }
   finish();
-  return { data, error: error || (fence ? 'A code block is never closed, so items after it are not shown.' : null), title, sections, items, body: lines.slice(bodyStart).join('\n') };
+  return { data, unread, error: error || (fence ? 'A code block is never closed, so items after it are not shown.' : null), title, sections, items, body: lines.slice(bodyStart).join('\n') };
 }
 
 module.exports = { parseNote, CHECKBOX };

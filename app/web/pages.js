@@ -14,7 +14,9 @@ function url(path, params) {
 }
 const noteUrl = (rel) => url('/note', { rel });
 const jobUrl = (name, tab) => url('/job', { name, tab });
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+// Only the first number: an extension or a second number must not be run together with it.
+const dial = (phone) => (/\+?\(?\d[\d ().-]*\d/.exec(phone) || [''])[0].replace(/[^\d+]/g, '');
 
 function layout(ctx, { title, nav, body }) {
   const { cfg, snap, filters, token, version, today } = ctx;
@@ -36,7 +38,7 @@ function layout(ctx, { title, nav, body }) {
 <main id="content" tabindex="-1">
 ${cfg.allowSaves ? '' : html`<p class="banner">View only. Ticking items and changing email status is turned off on this computer.</p>`}
 ${ctx.reverted.length ? html`<p class="banner alert">A change saved here has since been changed back. <a href="/settings">See which</a>.</p>` : ''}
-${snap.conflicts.length ? html`<p class="banner alert">${plural(snap.conflicts.length, 'conflicting copy')} found in the vault. Saving on those notes is paused. <a href="/settings">See which</a>.</p>` : ''}
+${snap.conflicts.length ? html`<p class="banner alert">${plural(snap.conflicts.length, 'conflicting copy', 'conflicting copies')} found in the vault. Saving on those notes is paused. <a href="/settings">See which</a>.</p>` : ''}
 ${snap.available ? body : html`<section class="panel"><h1>The dashboard cannot find the vault</h1>
 <p>Check that OneDrive is signed in and the vault folder is set to “Always keep on this device”.</p>
 <p class="muted">Looking for: ${cfg.vaultPath || 'no folder set yet'}</p></section>`}
@@ -75,7 +77,7 @@ function taskRow(ctx, i) {
   return html`<li class="task ${i.done ? 'is-done' : ''}">${box}<div><div class="what">${i.text}</div>
 <div class="meta"><a href="${jobUrl(i.job)}">${i.job}</a>${i.owner ? html`<span>${i.owner}</span>` : ''}${i.done ? '' : dueLabel(i, ctx.today)}
 <a href="${noteUrl(i.rel)}">Note</a></div></div>
-${i.call && i.phone ? html`<a class="btn" href="tel:${i.phone.replace(/[^\d+]/g, '')}">${i.contact || 'Call'} · ${i.phone}</a>` : i.call ? html`<span class="muted">${i.contact} (no number)</span>` : ''}</li>`;
+${i.call && dial(i.phone) ? html`<a class="btn" href="tel:${dial(i.phone)}">${i.contact || 'Call'} · ${i.phone}</a>` : i.call ? html`<span class="muted">${i.contact} ${i.phone || '(no number)'}</span>` : ''}</li>`;
 }
 
 const MAX_ROWS = 100;
@@ -236,7 +238,7 @@ function jobPage(ctx, name, tabName) {
   if (!job) return null;
   const tab = TABS.some(([k]) => k === tabName) ? tabName : 'overview';
   const f = { person: ctx.filters.person, category: job.stage, job: job.name };
-  const items = model.items(snap, cfg).filter((i) => i.job === job.name && i.stage === job.stage && (!f.person || i.owner === f.person))
+  const items = model.items(snap, cfg).filter((i) => i.job === job.name && i.stage === job.stage && (!f.person || i.owner.toLowerCase() === f.person.toLowerCase()))
     .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
   const logs = model.logsFor(snap, cfg, f);
   const evs = model.events(snap, cfg, f);

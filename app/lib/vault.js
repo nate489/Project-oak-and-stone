@@ -114,6 +114,7 @@ function createVault(root, { computerNames = [] } = {}) {
           const p = await note(f.rel);
           if (!p) continue;
           if (p.error) warn(f.rel, p.error);
+          if (p.unread) warn(f.rel, `${p.unread} ${p.unread === 1 ? 'item under Action Items has' : 'items under Action Items have'} a mark other than empty or x, so ${p.unread === 1 ? 'it is' : 'they are'} not listed.`);
           const named = /^(\d{4}-\d{2}-\d{2}) (\d{2})(\d{2})? - ([^-]+?) - (.*)\.md$/.exec(f.name);
           const date = isDate(str(p.data.date)) ? str(p.data.date) : named ? named[1] : '';
           const type = (str(p.data.log_type) || (named ? named[4] : 'thoughts')).toLowerCase();

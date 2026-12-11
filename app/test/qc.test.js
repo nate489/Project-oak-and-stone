@@ -107,18 +107,22 @@ test('--stop returns only after the dashboard has really stopped', { timeout: 30
   fs.writeFileSync(config, JSON.stringify({ vaultPath: makeSampleVault(tmp()), port }));
   const supervisor = path.join(APP, 'scripts/supervisor.js');
   const first = spawn(process.execPath, [supervisor, config], { stdio: 'ignore' });
+  let pid = 0;
   try {
     for (let i = 0; i < 100; i++) {
       if (await fetch(`http://127.0.0.1:${port}/api/health`).then(() => true, () => false)) break;
       await new Promise((r) => setTimeout(r, 100));
     }
     // A server that is slow to exit, as one in the middle of a read can be.
-    const pid = Number(fs.readFileSync(path.join(dir, 'server.pid'), 'utf8'));
+    pid = Number(fs.readFileSync(path.join(dir, 'server.pid'), 'utf8'));
     process.kill(pid, 'SIGSTOP');
     execFileSync(process.execPath, [supervisor, config, '--stop'], { timeout: 10000 });
     const held = await new Promise((r) => { const c = net.connect(lockPath(dir), () => { c.destroy(); r(true); }); c.on('error', () => r(false)); });
     assert.strictEqual(held, false, 'the old copy still holds the lock');
-  } finally { first.kill('SIGKILL'); }
+  } finally {
+    first.kill('SIGKILL');
+    try { if (pid) process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } // a paused one would stay for ever
+  }
 });
 
 test('a damaged recent-saves file does not take the pages down', async () => {

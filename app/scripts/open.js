@@ -1,6 +1,7 @@
 'use strict';
 // The desktop icon: make sure the dashboard is running, then open it in the browser with the key.
 const path = require('path');
+const crypto = require('crypto');
 const { execFileSync, spawn } = require('child_process');
 const { loadConfig } = require('../lib/config');
 const { accessKey } = require('../lib/server');
@@ -21,24 +22,29 @@ function openBrowser(url) {
   spawn(command, args, { detached: true, stdio: 'ignore' }).unref();
 }
 
-async function ours(port) {
+/** Our dashboard, not another program on the port: it must show it can read this account's key. */
+async function ours(port, key) {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1000) });
-    return (await res.json()).app === 'oak-stone-dashboard';
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const res = await fetch(`http://127.0.0.1:${port}/api/health?nonce=${nonce}`, { signal: AbortSignal.timeout(2000) });
+    const health = await res.json();
+    if (health.app !== 'oak-stone-dashboard') return false;
+    return !key || health.proof === crypto.createHmac('sha256', key).update(nonce).digest('hex');
   } catch { return false; }
 }
 
 async function openDashboard({ configFile = process.argv[2], browse = openBrowser, kick = startService, launch = startDirectly, tries = 30 } = {}) {
   const cfg = loadConfig(configFile);
-  let up = await ours(cfg.port);
+  const key = cfg.requireKey ? accessKey(cfg.dataDir) : null;
+  let up = await ours(cfg.port, key);
   if (!up && kick() === false) launch(cfg.file);
   for (let i = 0; !up && i < tries; i++) {
     await new Promise((r) => setTimeout(r, 500));
-    up = await ours(cfg.port);
+    up = await ours(cfg.port, key);
   }
   const base = `http://127.0.0.1:${cfg.port}/`;
-  // Do not hand the key to some other program that happens to be using the port.
-  browse(up && cfg.requireKey ? `${base}open?key=${accessKey(cfg.dataDir)}` : base);
+  // The key is only handed to a program that passed the check above.
+  browse(up && key ? `${base}open?key=${key}` : base);
 }
 
 module.exports = { openDashboard, main: () => openDashboard() };

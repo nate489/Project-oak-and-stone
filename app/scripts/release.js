@@ -33,8 +33,10 @@ function keygen(privateFile, appDir = path.join(__dirname, '..')) {
 function sign(dir, privateFile) {
   if (!fs.existsSync(path.join(dir, 'release-key.pub'))) throw new Error('release-key.pub (the public key) is missing, so this release must not be signed.');
   const list = manifest(dir);
+  const signature = crypto.sign(null, Buffer.from(list), fs.readFileSync(privateFile));
+  if (!crypto.verify(null, Buffer.from(list), fs.readFileSync(path.join(dir, 'release-key.pub')), signature)) throw new Error('That private key does not match release-key.pub. Nothing was signed.');
   fs.writeFileSync(path.join(dir, 'release.manifest'), list);
-  fs.writeFileSync(path.join(dir, 'release.sig'), crypto.sign(null, Buffer.from(list), fs.readFileSync(privateFile)).toString('base64'));
+  fs.writeFileSync(path.join(dir, 'release.sig'), signature.toString('base64'));
 }
 
 function verify(dir, trustedKeyFile) {

@@ -74,7 +74,10 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
   }
 
   function readState() {
-    try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return []; }
+    try {
+      const list = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      return Array.isArray(list) ? list.filter((e) => e && typeof e.rel === 'string') : [];
+    } catch { return []; }
   }
   function remember(entry) {
     const cutoff = Date.now() - WATCH_DAYS * 86400000;
@@ -158,7 +161,7 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
 
   function setEmail({ rel, from, to }) {
     return serial(() => {
-      if (!Object.hasOwn(EMAIL_MOVES, from) || !EMAIL_MOVES[from].includes(to)) return result('denied');
+      if (typeof from !== 'string' || !Object.hasOwn(EMAIL_MOVES, from) || !EMAIL_MOVES[from].includes(to)) return result('denied');
       return apply(rel, EMAIL_PATH, (text) => {
         const block = /^﻿?---(\r\n|\n|\r)([\s\S]*?)(\r\n|\n|\r)---[ \t]*(?=\r|\n|$)/.exec(text);
         if (!block) return { status: 'denied' };
@@ -187,7 +190,12 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
   }
 
   /** The person has looked at the replaced changes: stop mentioning them. */
-  function dismissReverted() { fs.rmSync(stateFile, { force: true }); }
+  function dismissReverted() {
+    return serial(async () => {
+      const seen = new Set((await reverted()).map((r) => `${r.at} ${r.rel}`));
+      fs.writeFileSync(stateFile, JSON.stringify(readState().filter((e) => !seen.has(`${e.at} ${e.rel}`))));
+    });
+  }
 
   function listBackups() {
     let index = [];
@@ -207,7 +215,13 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
       if (!fs.lstatSync(abs).isFile()) throw new Error('The target is not a normal file.');
       backup(entry.rel, fs.readFileSync(abs));
     }
-    fs.copyFileSync(path.join(backupDir, `${id}.md`), abs);
+    const temp = path.join(path.dirname(abs), `.oak-${crypto.randomBytes(6).toString('hex')}.tmp`);
+    try {
+      fs.copyFileSync(path.join(backupDir, `${id}.md`), temp);
+      fs.renameSync(temp, abs);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
     return entry.rel;
   }
 

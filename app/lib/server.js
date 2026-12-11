@@ -54,7 +54,12 @@ function createApp(cfg, { log = () => {} } = {}) {
   }
 
   const key = cfg.requireKey ? accessKey(cfg.dataDir) : null;
-  const matches = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  // Compares bytes, not characters: timingSafeEqual throws if the byte lengths differ.
+  const matches = (given, secret) => {
+    const [a, b] = [Buffer.from(typeof given === 'string' ? given : ''), Buffer.from(secret)];
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  };
+  const proof = (nonce) => crypto.createHmac('sha256', key).update(nonce).digest('hex');
   const hasKey = (req) => !key || String(req.headers.cookie || '').split(';').some((c) => { const [n, v] = c.trim().split('='); return n === COOKIE && matches(v, key); });
 
   let current = null;
@@ -117,8 +122,6 @@ function createApp(cfg, { log = () => {} } = {}) {
     });
   }
 
-  const tokenOk = (given) => typeof given === 'string' && given.length === token.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(token));
-
   async function handle(req, res) {
     const port = server.address().port;
     const hosts = [`${HOST}:${port}`, `localhost:${port}`];
@@ -137,14 +140,14 @@ function createApp(cfg, { log = () => {} } = {}) {
 
     if (req.method === 'POST') {
       if (!['/api/task', '/api/email', '/api/dismiss'].includes(route)) return json(res, 404, { message: 'Not found' });
-      if (req.headers.origin !== `http://${req.headers.host}` || !tokenOk(req.headers['x-oak-token'])) {
+      if (req.headers.origin !== `http://${req.headers.host}` || !matches(req.headers['x-oak-token'], token)) {
         return json(res, 403, { status: 'reload', message: 'The dashboard restarted. Reloading the page.' });
       }
       if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json(res, 415, { message: 'Unsupported' });
       const body = await readJson(req);
       if (body.status) return json(res, body.status, { message: 'Bad request' });
       if (!writer) return json(res, 200, { ok: false, status: 'readonly', message: 'Saving is off.' });
-      if (route === '/api/dismiss') { writer.dismissReverted(); dirty = true; return json(res, 200, { ok: true, status: 'saved', message: 'Cleared.' }); }
+      if (route === '/api/dismiss') { await writer.dismissReverted(); dirty = true; return json(res, 200, { ok: true, status: 'saved', message: 'Cleared.' }); }
       const { rel, line, raw, done, from, to } = body.data;
       const outcome = route === '/api/task' ? await writer.setTask({ rel, line, raw, done }) : await writer.setEmail({ rel, from, to });
       if (!outcome.ok) log(`save refused: ${outcome.status}`);
@@ -157,11 +160,20 @@ function createApp(cfg, { log = () => {} } = {}) {
       const [file, type] = PUBLIC[route];
       return send(res, 200, await fs.promises.readFile(path.join(__dirname, '..', 'public', file)), type);
     }
+    // Answers at once, even while a first or slow read of the vault is still running: the desktop
+    // icon and the installer use this to tell whether the dashboard is up.
+    if (route === '/api/health') {
+      snapshot().catch(() => {});
+      const snap = current && current.snap;
+      const nonce = parsed.searchParams.get('nonce');
+      return json(res, 200, {
+        app: 'oak-stone-dashboard', version: VERSION,
+        vault: snap ? snap.available : null, lastScan: snap ? snap.scannedAt : null, warnings: snap ? snap.warnings.length : null, conflicts: snap ? snap.conflicts.length : null,
+        ...(key && nonce ? { proof: proof(nonce.slice(0, 64)) } : {}),
+      });
+    }
     const state = await snapshot();
     if (route === '/api/version') return json(res, 200, { version: state.version });
-    if (route === '/api/health') {
-      return json(res, 200, { app: 'oak-stone-dashboard', version: VERSION, vault: state.snap.available, lastScan: state.snap.scannedAt, warnings: state.snap.warnings.length, conflicts: state.snap.conflicts.length });
-    }
 
     const q = parsed.searchParams;
     const pick = (k, allowed) => (allowed.includes(q.get(k)) ? q.get(k) : '');

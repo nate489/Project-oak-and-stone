@@ -1,0 +1,237 @@
+'use strict';
+// Regression tests for defects found in the five-round quality review.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const net = require('net');
+const { spawn, execFileSync } = require('child_process');
+const { createApp, accessKey } = require('../lib/server');
+const { createWriter } = require('../lib/writeback');
+const { loadConfig } = require('../lib/config');
+const { renderMarkdown } = require('../web/markdown');
+const { install, rollback } = require('../scripts/install');
+const { openDashboard } = require('../scripts/open');
+const { lockPath } = require('../scripts/supervisor');
+const release = require('../scripts/release');
+const { makeSampleVault } = require('../sample/make-sample-vault');
+const { todayIn } = require('../lib/dates');
+
+const APP = path.join(__dirname, '..');
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'oak-'));
+const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
+const freePort = async () => { const s = http.createServer(); const p = await listen(s); await new Promise((r) => s.close(r)); return p; };
+
+async function start(overrides = {}) {
+  const root = makeSampleVault(tmp(), { today: todayIn('America/Chicago') });
+  const dataDir = tmp();
+  const file = path.join(dataDir, 'config.json');
+  fs.writeFileSync(file, JSON.stringify({ vaultPath: root, port: 0, requireKey: false, employee: 'Amos', allowSaves: true, quietSeconds: 0, ...overrides }));
+  const app = createApp(loadConfig(file, { allowAnyPort: true }));
+  const port = await listen(app.server);
+  const request = (url, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: url, method, headers: { host: `127.0.0.1:${port}`, ...headers } }, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => resolve({ status: res.statusCode, text }));
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+  const post = async (url, data, headers = {}) => request(url, {
+    method: 'POST', body: JSON.stringify(data),
+    headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}`, 'x-oak-token': /name="oak-token" content="([^"]+)"/.exec((await request('/')).text)[1], ...headers },
+  });
+  return { app, root, dataDir, port, request, post, close: () => app.close() };
+}
+
+test('odd characters in the key, cookie or token are refused, not a server error', async () => {
+  const s = await start({ requireKey: true });
+  try {
+    const key = accessKey(s.dataDir);
+    const odd = `é${key.slice(1)}`; // same length, more bytes
+    assert.strictEqual((await s.request('/', { headers: { cookie: `oak_key=${odd}` } })).status, 401);
+    assert.strictEqual((await s.request(`/open?key=${encodeURIComponent(odd)}`)).status, 401);
+    const home = await s.request('/', { headers: { cookie: `oak_key=${key}` } });
+    const token = /name="oak-token" content="([^"]+)"/.exec(home.text)[1];
+    const bad = await s.request('/api/task', { method: 'POST', body: '{}', headers: { cookie: `oak_key=${key}`, origin: `http://127.0.0.1:${s.port}`, 'content-type': 'application/json', 'x-oak-token': `é${token.slice(1)}` } });
+    assert.strictEqual(bad.status, 403);
+  } finally { await s.close(); }
+});
+
+test('an email change with nonsense types is refused, not a server error', async () => {
+  const s = await start();
+  try {
+    const res = await s.post('/api/email', { rel: 'x', from: { toString: 1 }, to: 'sent' });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(JSON.parse(res.text).status, 'denied');
+  } finally { await s.close(); }
+});
+
+test('the health check answers while the vault is still being read', async () => {
+  const s = await start();
+  const real = fs.promises.readdir;
+  fs.promises.readdir = async (...args) => { await new Promise((r) => setTimeout(r, 700)); return real(...args); };
+  try {
+    const began = Date.now();
+    const res = await s.request('/api/health');
+    assert.strictEqual(JSON.parse(res.text).app, 'oak-stone-dashboard');
+    assert.ok(Date.now() - began < 500, `took ${Date.now() - began} ms`);
+  } finally {
+    fs.promises.readdir = real;
+    await s.app.snapshot(true);
+    await s.close();
+  }
+});
+
+test('the desktop icon does not give the key to a program that only claims to be the dashboard', async () => {
+  const impostor = http.createServer((req, res) => res.end(JSON.stringify({ app: 'oak-stone-dashboard', proof: 'x' })));
+  const port = await listen(impostor);
+  const dir = tmp();
+  const config = path.join(dir, 'config.json');
+  fs.writeFileSync(config, JSON.stringify({ vaultPath: tmp(), port }));
+  const opened = [];
+  try {
+    await openDashboard({ configFile: config, browse: (u) => opened.push(u), kick: () => true, launch: () => {}, tries: 1 });
+    assert.deepStrictEqual(opened, [`http://127.0.0.1:${port}/`]);
+  } finally { impostor.close(); }
+});
+
+test('--stop returns only after the dashboard has really stopped', { timeout: 30000, skip: process.platform === 'win32' }, async () => {
+  const dir = tmp();
+  const port = await freePort();
+  const config = path.join(dir, 'config.json');
+  fs.writeFileSync(config, JSON.stringify({ vaultPath: makeSampleVault(tmp()), port }));
+  const supervisor = path.join(APP, 'scripts/supervisor.js');
+  const first = spawn(process.execPath, [supervisor, config], { stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 100; i++) {
+      if (await fetch(`http://127.0.0.1:${port}/api/health`).then(() => true, () => false)) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    // A server that is slow to exit, as one in the middle of a read can be.
+    const pid = Number(fs.readFileSync(path.join(dir, 'server.pid'), 'utf8'));
+    process.kill(pid, 'SIGSTOP');
+    execFileSync(process.execPath, [supervisor, config, '--stop'], { timeout: 10000 });
+    const held = await new Promise((r) => { const c = net.connect(lockPath(dir), () => { c.destroy(); r(true); }); c.on('error', () => r(false)); });
+    assert.strictEqual(held, false, 'the old copy still holds the lock');
+  } finally { first.kill('SIGKILL'); }
+});
+
+test('a damaged recent-saves file does not take the pages down', async () => {
+  const s = await start();
+  try {
+    for (const junk of ['{}', '"x"', 'null', '[null]', '[']) {
+      fs.writeFileSync(path.join(s.dataDir, 'recent-saves.json'), junk);
+      await s.app.snapshot(true);
+      assert.strictEqual((await s.request('/')).status, 200, junk);
+    }
+  } finally { await s.close(); }
+});
+
+test('clearing a replaced-change notice keeps watching the other saves', async () => {
+  const root = makeSampleVault(tmp());
+  const dataDir = tmp();
+  const writer = createWriter({ root, dataDir, allowSaves: true, quietMs: 0 });
+  const dir = path.join(root, 'Jobs/Active/Maple Ridge/Logs');
+  const one = 'Jobs/Active/Maple Ridge/Logs/qc-one.md';
+  const two = 'Jobs/Active/Maple Ridge/Logs/qc-two.md';
+  const note = (t) => `## Action Items\n- [ ] ${t}\n`;
+  fs.writeFileSync(path.join(dir, 'qc-one.md'), note('one'));
+  fs.writeFileSync(path.join(dir, 'qc-two.md'), note('two'));
+  await writer.setTask({ rel: one, line: 2, raw: '- [ ] one', done: true });
+  await writer.setTask({ rel: two, line: 2, raw: '- [ ] two', done: true });
+  fs.writeFileSync(path.join(dir, 'qc-one.md'), note('one'));
+  await writer.dismissReverted();
+  assert.deepStrictEqual(await writer.reverted(), []);
+  fs.writeFileSync(path.join(dir, 'qc-two.md'), note('two'));
+  assert.deepStrictEqual((await writer.reverted()).map((r) => r.rel), [two]);
+});
+
+const installOptions = () => ({ home: tmp(), platform: 'win32', node: process.execPath, vault: makeSampleVault(tmp()) });
+const newer = (version) => {
+  const source = tmp();
+  fs.cpSync(APP, source, { recursive: true, filter: (f) => !/dev-data|node_modules|release-key|release\.(sig|manifest)/.test(f) });
+  fs.writeFileSync(path.join(source, 'package.json'), JSON.stringify({ name: 'oak-stone-dashboard', version }));
+  return source;
+};
+
+test('roll back still starts the dashboard when Windows refuses the scheduled task', () => {
+  const { home, platform, node, vault } = installOptions();
+  const quiet = { home, platform, node, activate: false, run: () => '' };
+  install({ ...quiet, source: APP, vaultPath: vault, employee: 'Amos' });
+  install({ ...quiet, source: newer('9.0.0') });
+  const launched = [];
+  const run = (script) => { if (/ScheduledTask/.test(script)) throw new Error('blocked'); return ''; };
+  rollback({ home, platform, node: 'no-such-node', run, launch: (...a) => launched.push(a) });
+  assert.strictEqual(launched.length, 1);
+});
+
+test('a blocked desktop shortcut does not stop the install from starting the dashboard', () => {
+  const { home, platform, node, vault } = installOptions();
+  const scripts = [];
+  const run = (script) => { scripts.push(script); if (/CreateShortcut/.test(script)) throw new Error('Controlled folder access'); return ''; };
+  const done = install({ home, platform, node, run, source: APP, vaultPath: vault, employee: 'Amos', launch: () => {} });
+  assert.ok(scripts.some((s) => /Register-ScheduledTask/.test(s)), 'autostart was still set up');
+  assert.match(done.warning, /icon/i);
+});
+
+test('power loss while switching versions leaves the old version selected', () => {
+  const { home, platform, node, vault } = installOptions();
+  const quiet = { home, platform, node, activate: false, run: () => '' };
+  const one = install({ ...quiet, source: APP, vaultPath: vault, employee: 'Amos' });
+  const source = newer('9.0.0');
+  const real = fs.writeFileSync;
+  fs.writeFileSync = (file, ...rest) => {
+    if (path.basename(String(file)).startsWith('current.txt')) { real(file, ''); throw new Error('power cut'); }
+    return real(file, ...rest);
+  };
+  try { assert.throws(() => install({ ...quiet, source })); } finally { fs.writeFileSync = real; }
+  assert.strictEqual(fs.readFileSync(path.join(one.root, 'current.txt'), 'utf8'), one.version);
+});
+
+test('a restore that is interrupted leaves the note whole', async () => {
+  const root = makeSampleVault(tmp());
+  const writer = createWriter({ root, dataDir: tmp(), allowSaves: true, quietMs: 0 });
+  const rel = 'Jobs/Active/Maple Ridge/Logs/qc.md';
+  const file = path.join(root, rel);
+  fs.writeFileSync(file, '## Action Items\n- [ ] thing\n');
+  await writer.setTask({ rel, line: 2, raw: '- [ ] thing', done: true });
+  const saved = fs.readFileSync(file, 'utf8');
+  const real = fs.copyFileSync;
+  fs.copyFileSync = (from, to) => { fs.writeFileSync(to, ''); throw new Error('disk full'); };
+  try { assert.throws(() => writer.restore(writer.listBackups()[0].id)); } finally { fs.copyFileSync = real; }
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), saved);
+  assert.deepStrictEqual(fs.readdirSync(path.dirname(file)).filter((n) => n.endsWith('.tmp')), []);
+});
+
+test('signing with the wrong private key is caught before anything is sent', () => {
+  const source = newer('9.0.0');
+  const keys = tmp();
+  release.keygen(path.join(keys, 'right.pem'), source);
+  release.keygen(path.join(keys, 'wrong.pem'), tmp());
+  assert.throws(() => release.sign(source, path.join(keys, 'wrong.pem')), /does not match/);
+  assert.ok(!fs.existsSync(path.join(source, 'release.sig')));
+  release.sign(source, path.join(keys, 'right.pem'));
+});
+
+test('a calendar note without a job or end time has no dead link and no dangling dash', async () => {
+  const s = await start();
+  try {
+    fs.writeFileSync(path.join(s.root, 'Calendar/qc.md'), '---\ntitle: Loose event\ndate: 2027-01-05\nstartTime: "09:00"\n---\n');
+    await s.app.snapshot(true);
+    const res = await s.request(`/note?rel=${encodeURIComponent('Calendar/qc.md')}`);
+    assert.strictEqual(res.status, 200);
+    assert.ok(!res.text.includes('href="/job"'), 'link to nowhere');
+    assert.ok(!res.text.includes('09:00–<'), 'dangling dash');
+  } finally { await s.close(); }
+});
+
+test('asterisks inside a web address do not break the link', () => {
+  const out = String(renderMarkdown('[plan](https://example.com/a**b) is **final**'));
+  assert.ok(out.includes('href="https://example.com/a**b"'), out);
+  assert.ok(out.includes('<strong>final</strong>'), out);
+});

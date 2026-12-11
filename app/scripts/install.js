@@ -90,6 +90,12 @@ function compareVersions(a, b) {
 /** Starts the dashboard without the operating system's help. A second copy just exits. */
 const launchDirect = (node, launcher, config) => spawn(node, [launcher, config], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 
+/** Written beside the file and renamed over it, so a power cut cannot leave it half written. */
+function writeWhole(file, text) {
+  fs.writeFileSync(`${file}.tmp`, text, { flush: true });
+  fs.renameSync(`${file}.tmp`, file);
+}
+
 const LAUNCHER = `'use strict';
 // Runs whichever version current.txt names. This file never changes between updates.
 const fs = require('fs');
@@ -114,6 +120,14 @@ function activateAutostart(platform, p, node, run) {
     const domain = `gui/${process.getuid()}`;
     try { execFileSync('launchctl', ['bootout', `${domain}/${LABEL}`], { stdio: 'ignore' }); } catch { /* not loaded */ }
     execFileSync('launchctl', ['bootstrap', domain, plist], { stdio: 'ignore' });
+  }
+}
+
+/** Sets up autostart. If the system refuses, the dashboard is started anyway and the person is told. */
+function startUp(platform, p, node, run, launch) {
+  try { activateAutostart(platform, p, node, run); return ''; } catch {
+    launch(node, path.join(p.root, 'launch.js'), path.join(p.data, 'config.json'));
+    return `${platform === 'win32' ? 'Windows would not create the scheduled task' : 'The system would not set up automatic start'}. The dashboard may not restart by itself if it stops completely. Tell Green Automations.`;
   }
 }
 
@@ -159,43 +173,43 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
 
   let previous = '';
   try { previous = fs.readFileSync(path.join(p.root, 'current.txt'), 'utf8').trim(); } catch { /* first install */ }
-  if (previous && previous !== version) fs.writeFileSync(path.join(p.root, 'previous.txt'), previous);
-  fs.writeFileSync(path.join(p.root, 'current.txt'), version);
-  fs.writeFileSync(path.join(p.root, 'launch.js'), LAUNCHER);
+  if (previous && previous !== version) writeWhole(path.join(p.root, 'previous.txt'), previous);
+  writeWhole(path.join(p.root, 'launch.js'), LAUNCHER);
+  writeWhole(path.join(p.root, 'current.txt'), version);
 
   fs.mkdirSync(p.data, { recursive: true });
   if (fresh) {
-    fs.writeFileSync(config, JSON.stringify({
+    writeWhole(config, JSON.stringify({
       vaultPath, port: DEFAULTS.port, employee, allowSaves: false, timeZone: DEFAULTS.timeZone,
       requireKey: true, employees: DEFAULTS.employees, nameAliases: DEFAULTS.nameAliases, computerNames: [os.hostname()],
     }, null, 2));
   }
   const { port } = loadConfig(config);
+  const warnings = [];
   for (const f of autostartFiles(platform, { launcher: path.join(p.root, 'launch.js'), node, config, home, desktop: realDesktop(platform, run) })) {
-    fs.mkdirSync(path.dirname(f.file), { recursive: true });
-    if (f.args) run(SHORTCUT, { OAK_LNK: f.file, OAK_ARGS: f.args, OAK_ICON: `${node},0` });
-    else fs.writeFileSync(f.file, f.content, { mode: f.mode || 0o644 });
-  }
-  let warning = '';
-  if (activate) {
-    try { activateAutostart(platform, p, node, run); } catch {
-      warning = 'Windows would not create the scheduled task. It still starts when you sign in, but may not restart by itself if it stops completely. Tell Green Automations.';
-      launch(node, path.join(p.root, 'launch.js'), config);
+    // Security software can block writing to the desktop. That must not leave the dashboard stopped.
+    try {
+      fs.mkdirSync(path.dirname(f.file), { recursive: true });
+      if (f.args) run(SHORTCUT, { OAK_LNK: f.file, OAK_ARGS: f.args, OAK_ICON: `${node},0` });
+      else fs.writeFileSync(f.file, f.content, { mode: f.mode || 0o644 });
+    } catch {
+      warnings.push(`Could not create the icon or startup file "${path.basename(f.file)}". Tell Green Automations.`);
     }
   }
-  return { root: p.root, config, version, port, warning };
+  if (activate) warnings.push(startUp(platform, p, node, run, launch));
+  return { root: p.root, config, version, port, warning: warnings.filter(Boolean).join('\n') };
 }
 
-function rollback({ home = os.homedir(), platform = process.platform, activate = true, node = process.execPath, run = runPowershell } = {}) {
+function rollback({ home = os.homedir(), platform = process.platform, activate = true, node = process.execPath, run = runPowershell, launch = launchDirect } = {}) {
   const p = paths(home, platform);
   let previous = '';
   try { previous = fs.readFileSync(path.join(p.root, 'previous.txt'), 'utf8').trim(); } catch { /* none */ }
   if (!previous || !fs.existsSync(path.join(p.root, 'versions', previous, 'server.js'))) throw new Error('There is no earlier version to go back to.');
   if (activate) stopRunning(p, node);
   const current = fs.readFileSync(path.join(p.root, 'current.txt'), 'utf8').trim();
-  fs.writeFileSync(path.join(p.root, 'current.txt'), previous);
-  fs.writeFileSync(path.join(p.root, 'previous.txt'), current);
-  if (activate) activateAutostart(platform, p, node, run);
+  writeWhole(path.join(p.root, 'current.txt'), previous);
+  writeWhole(path.join(p.root, 'previous.txt'), current);
+  if (activate) startUp(platform, p, node, run, launch);
   return previous;
 }
 
@@ -271,7 +285,7 @@ async function main() {
     settings = await askSettings();
     const current = JSON.parse(fs.readFileSync(config, 'utf8').replace(/^\uFEFF/, ''));
     if (!fs.existsSync(path.join(settings.vaultPath || '.', 'Jobs'))) throw new Error('That folder does not look like the vault.');
-    fs.writeFileSync(config, JSON.stringify({ ...current, ...settings }, null, 2));
+    writeWhole(config, JSON.stringify({ ...current, ...settings }, null, 2));
   }
   const done = install({ source, ...settings });
   if (!(await answering(done.port, done.version))) {

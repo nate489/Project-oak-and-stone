@@ -2,15 +2,19 @@
 // A deliberately small renderer. Input is escaped first; only the markup below is ever produced.
 const { raw, escape } = require('./html');
 
+const emphasis = (text) => text
+  .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+  .replace(/(^|\s)\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+
+// Code and links are cut out first, so emphasis marks inside them are never rewritten.
 function inline(escaped) {
   return escaped
-    .split(/(`[^`]*`)/)
+    .split(/(`[^`]*`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/)
     .map((chunk, i) => {
-      if (i % 2) return `<code>${chunk.slice(1, -1)}</code>`;
-      return chunk
-        .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-        .replace(/(^|\s)\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+      if (!(i % 2)) return emphasis(chunk);
+      if (chunk[0] === '`') return `<code>${chunk.slice(1, -1)}</code>`;
+      const [, label, address] = /^\[([^\]]+)\]\((.*)\)$/.exec(chunk);
+      return `<a href="${address}" target="_blank" rel="noopener noreferrer">${emphasis(label)}</a>`;
     })
     .join('');
 }

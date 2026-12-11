@@ -126,6 +126,5 @@ pre { overflow-x: auto; white-space: pre-wrap; }
   main { padding: 16px 12px; }
   .counters { grid-template-columns: repeat(2, 1fr); }
   .day { min-height: 58px; } .day em { display: none; }
-  .task { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }

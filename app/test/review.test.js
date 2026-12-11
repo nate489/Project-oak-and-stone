@@ -57,7 +57,7 @@ test('a damaged line in the backup list does not hide the other backups', async 
   assert.strictEqual(writer.listBackups().length, 1);
   put(root, rel, '## Action Items\n- [ ] one\n');
   assert.strictEqual((await writer.reverted()).length, 1);
-  writer.dismissReverted();
+  await writer.dismissReverted();
   assert.strictEqual((await writer.reverted()).length, 0);
 });
 

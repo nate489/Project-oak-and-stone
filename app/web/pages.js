@@ -87,10 +87,12 @@ ${list.length > MAX_ROWS ? html`<p class="muted">Showing the first ${MAX_ROWS} o
   return html`<section class="block"><h2 id="${key}">${title} <span class="n">${list.length}</span></h2>${body}</section>`;
 }
 
+const eventTime = (e) => (e.allDay || !e.start ? 'All day' : `${e.start}${e.end ? `–${e.end}` : ''}`);
+
 function eventRow(e) {
   return html`<li class="event"><div class="date">${format(e.date, { month: 'short', day: 'numeric' })}<small>${format(e.date, { weekday: 'short' })}</small></div>
 <div><div class="what"><a href="${noteUrl(e.rel)}">${e.title}</a></div>
-<div class="meta"><span class="tag ${e.kind}">${e.kind === 'other' ? 'event' : e.kind}</span><span>${e.allDay || !e.start ? 'All day' : `${e.start}${e.end ? `–${e.end}` : ''}`}</span>${e.endDate > e.date ? html`<span>until ${format(e.endDate)}</span>` : ''}${e.author ? html`<span>${e.author}</span>` : ''}</div></div></li>`;
+<div class="meta"><span class="tag ${e.kind}">${e.kind === 'other' ? 'event' : e.kind}</span><span>${eventTime(e)}</span>${e.endDate > e.date ? html`<span>until ${format(e.endDate)}</span>` : ''}${e.author ? html`<span>${e.author}</span>` : ''}</div></div></li>`;
 }
 
 function logRow(l) {
@@ -166,7 +168,7 @@ function calendarPage(ctx, query) {
   const evs = model.events(snap, cfg, filters);
   const open = model.openItems(snap, cfg, filters);
   const cells = Array.from({ length: 42 }, (_, n) => addDays(start, n));
-  const weeks = cells.slice(35, 36)[0].slice(0, 7) === month ? 6 : 5;
+  const weeks = cells[35].slice(0, 7) === month ? 6 : 5;
   const go = (m, d, label, text) => html`<a class="btn" href="${url('/calendar', { ...filters, month: m, day: d })}" aria-label="${label}">${text}</a>`;
   const dayEvents = evs.filter((e) => e.date <= day && day <= e.endDate);
   const dayTasks = open.filter((i) => i.due === day);
@@ -213,7 +215,7 @@ function notePage(ctx, rel) {
   if (!log && !event) return null;
   if (event) {
     return layout(ctx, { title: event.title, nav: 'calendar', body: html`<article class="panel note"><h1>${event.title}</h1>
-<div class="meta"><a href="${jobUrl(event.job)}">${event.job}</a><span>${format(event.date, { weekday: 'long', month: 'long', day: 'numeric' })}</span><span>${event.allDay || !event.start ? 'All day' : `${event.start}–${event.end}`}</span></div>
+<div class="meta">${snap.jobs.some((j) => j.name === event.job) ? html`<a href="${jobUrl(event.job)}">${event.job}</a>` : event.job ? html`<span>${event.job}</span>` : ''}<span>${format(event.date, { weekday: 'long', month: 'long', day: 'numeric' })}</span><span>${eventTime(event)}</span></div>
 ${renderMarkdown(event.details)}<p class="muted path">${event.rel}</p></article>` });
   }
   const tasks = model.items(snap, cfg).filter((i) => i.rel === rel).map((i) => (log.isCopy ? { ...i, locked: true } : i));

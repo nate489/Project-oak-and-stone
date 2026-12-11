@@ -22,7 +22,13 @@ function lockPath(dataDir) {
 
 function acquire(address, onStop) {
   return new Promise((resolve) => {
-    const server = net.createServer((c) => c.on('data', (d) => { if (String(d).startsWith('stop')) onStop(); }));
+    // A "stop" connection is left open until this process exits, so the caller knows it has stopped.
+    const server = net.createServer({ allowHalfOpen: true }, (c) => {
+      let stop = false;
+      c.on('data', (d) => { if (String(d).startsWith('stop')) { stop = true; onStop(); } });
+      c.on('end', () => { if (!stop) c.end(); });
+      c.on('error', () => {});
+    });
     server.once('error', () => {
       // Either another supervisor owns it, or a dead one left a socket file behind.
       const probe = net.connect(address);

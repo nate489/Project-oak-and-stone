@@ -1,7 +1,7 @@
-# Test results — 2026-12-10
+# Test results — 2026-12-11
 
 **Environment:** one Mac (Apple M4, Node 22.22.3), synthetic vault only.
-**Automated:** `npm test` → 101 passed, 0 failed.
+**Automated:** `npm test` → 119 passed, 0 failed (12 runs in a row).
 **Not tested at all:** Windows, real OneDrive, two computers, real autostart, the interactive
 installer window and prompts, a long (multi-day) run, screen readers, other browsers than the
 built-in Chromium one.
@@ -34,8 +34,8 @@ built-in Chromium one.
 
 | Vault | First read | Re-read | My Desk | Calendar | Search | Process memory |
 |---|---|---|---|---|---|---|
-| 14 jobs, 208 logs | 25 ms | 4 ms | 6 ms | 2 ms | 3 ms | 197 MB |
-| 64 jobs, 4,808 logs | 424 ms | 74 ms | 23 ms | 13 ms | 14 ms | 294 MB |
+| 14 jobs, 208 logs | 26 ms | 4 ms | 6 ms | 2 ms | 3 ms | 207 MB |
+| 64 jobs, 4,808 logs | 346 ms | 57 ms | 19 ms | 13 ms | 13 ms | 303 MB |
 
 Memory is for the benchmark process, which also builds the test vault. On a local SSD; a OneDrive
 folder will be slower on first read.
@@ -61,7 +61,7 @@ Open:
 - Windows shortcuts may fail to save if the user folder has characters outside the system code page.
 - Everything under `## Draft` goes into the email, as the vault's format intends.
 
-## Five-round quality review (same day, by the developing AI, so not independent)
+## First five-round review (2026-12-10, by the developing AI, so not independent)
 
 | Round | Method | Found and fixed |
 |---|---|---|
@@ -78,3 +78,28 @@ review and are not part of `npm test`.
 
 Round 5 still found defects, so the review had not run dry: two clean passes in a row were never
 reached. No human engineer has reviewed any of it.
+
+## Second five-round review (2026-12-11, same developing AI)
+
+Every round ran all four passes: correctness, hostile input, crashes and failed saves, and pages
+and buttons in a browser. The customer's System Guide was used to check the note format.
+
+| Round | Looked hardest at | Found and fixed |
+|---|---|---|
+| 1 | Reading notes | Numbered checklists were invisible; items marked other than empty or x vanished without a word; a phone extension was dialled as part of the number; "copys"; job page missed owners in other capitals; Undo offered on an email someone else denied; clipboard copy ordered after opening Claude (modelled in a test, not seen in a real browser) |
+| 2 | Installer and recovery | A damaged settings file could not be repaired by Install; Restore a note crashed on it; installer could wait for ever; watchdog could die writing a note-to-self file; a malformed update version number could delete the program folder; instructions pointed to the wrong Install |
+| 3 | Server | Malformed addresses gave a server error; a first-start race could leave two access keys; very long names pushed the page sideways |
+| 4 | Pages when things are wrong | Settings and Feedback were hidden exactly when the vault was missing; open job pages said "removed" instead; very long feedback would open a Gmail error |
+| 5 | Re-reading the changes | Nothing new |
+
+Clean on the final code: 19 install, crash and failed-save scenarios; 900-page hostile crawl;
+14 outside-attack attempts refused with the vault unchanged; 600 saves under load, all correct;
+memory flat over 6,000 requests; 54 page-and-width combinations and 159 links in the browser.
+Only one clean round in a row was reached, not the two asked for before calling a review finished.
+These drills are review scripts and are not part of `npm test`.
+
+**How well the tests guard the code:** 355 deliberate breakages were made one at a time; the tests
+caught 199 and missed 156 (56% caught). Many misses are page wording and display conditions, but
+some are in saving and server checks (for example the read-back after a save in
+`lib/writeback.js`). A human reviewer should treat those as untested, not as proven.
+

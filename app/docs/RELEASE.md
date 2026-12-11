@@ -8,6 +8,16 @@
 - No logo file; a placeholder mark is used.
 - Two computers editing one note before sync can still lose a change (ARCHITECTURE.md).
 
+## Before installing: a dashboard is already in use there
+The System Guide dated 2026-12-07 says an earlier dashboard is live on the office computer and on
+Amos's computer (`C:\\OakStoneDashboard`, port 3000, saving on). This one installs beside it. Agree
+the switch with the customer first:
+- [ ] Stop the old one and turn off its auto-start, so only one program changes notes
+- [ ] Expect the desktop icon to be replaced: both use the name "Oak & Stone Dashboard"
+- [ ] This one starts **view only**; the old one can tick items. Agree this with Amos and Zack
+- [ ] Copy their work Gmail addresses into the new settings
+- [ ] Keep the old folder until sign-off, so going back is possible (it holds real data: do not copy it elsewhere)
+
 ## Remaining risks
 1. Saving through OneDrive from two computers. Mitigation: view only by default.
 2. Windows behaviour has never been run: scheduled task, startup shortcut, hidden start
@@ -42,6 +52,8 @@
 - [ ] A second Windows account cannot open the dashboard
 - [ ] Leave it running for several working days; check memory and `logs`
 - [ ] Restore a note from a backup
+- [ ] Damage a copy of the settings file and confirm Install asks again and recovers
+- [ ] Tap a phone number and press "Copy and open Claude" in their browser (Brave on Amos's computer)
 - [ ] Update with a signed package, then roll back
 - [ ] Only then set `allowSaves` to `true`
 - [ ] Amos and Zack sign off

@@ -71,7 +71,7 @@ async function main() {
     clearTimeout(wait);
     log('stopping');
     const done = () => {
-      fs.rmSync(path.join(cfg.dataDir, 'server.pid'), { force: true });
+      try { fs.rmSync(path.join(cfg.dataDir, 'server.pid'), { force: true }); } catch { /* only informational */ }
       if (lock) lock.close();
       process.exit(0);
     };
@@ -86,7 +86,8 @@ async function main() {
   const run = () => {
     const started = Date.now();
     child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js'), cfg.file], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true });
-    fs.writeFileSync(path.join(cfg.dataDir, 'server.pid'), String(child.pid));
+    // For troubleshooting only: a full disk or a locked file must not stop the watchdog.
+    try { fs.writeFileSync(path.join(cfg.dataDir, 'server.pid'), String(child.pid)); } catch (err) { log(`could not note the process id (${err.code})`); }
     let ended = false;
     const exited = (code) => {
       if (ended || stopping) return;

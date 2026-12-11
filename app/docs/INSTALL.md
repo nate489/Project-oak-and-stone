@@ -27,7 +27,11 @@ crash and checks every 5 minutes that it is running.
 | Autostart | Startup shortcut + scheduled task "Oak and Stone Dashboard" (runs on battery) | LaunchAgent `com.greenautomations.oakstone` |
 
 ## Settings
-To change the vault folder or person, run **Install** again and type **C**.
+To change the vault folder or person, run **Install** from the installed tools folder (see below)
+and type **C**. An older copy of the `app` folder is refused after an update.
+
+If the settings file is damaged, Install asks for the choices again and keeps the damaged one as
+`config.json.damaged`. Copy the email addresses and `computerNames` back from it.
 
 Other settings are in `config.json` in the settings folder (see `config.example.json`). Add each
 person's company Gmail address so "Edit & send" opens the right account, and add both computers'
@@ -75,5 +79,6 @@ history is the second line of defence. Backups are only on this computer.
 - **Page will not load:** open the desktop icon and wait a few seconds, or restart the computer.
   `logs/dashboard.log` and `logs/supervisor.log` are in the settings folder. "port 3210 is already
   in use" means another program has the port: change `port`, then run Install again.
-- **"Cannot find the vault":** OneDrive is signed out, or the folder moved. Run Install, type C.
+- **"Cannot find the vault":** OneDrive is signed out, or the folder moved. Run Install (from the
+  installed tools folder), type C.
 - **A note is missing:** open Settings → *Files to check*.

@@ -107,6 +107,14 @@ require(path.join(__dirname, 'versions', version, 'scripts', script)).main();
 
 const readVersion = (p, file = 'current.txt') => { try { return fs.readFileSync(path.join(p.root, file), 'utf8').trim(); } catch { return ''; } };
 
+/** The saved settings, or null if there are none that can be read. */
+function readSettings(file) {
+  try {
+    const settings = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    return settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : null;
+  } catch { return null; }
+}
+
 /** Asks the copy of "version" to stop, and waits until it has. */
 function stopRunning(p, node, version = readVersion(p)) {
   try {
@@ -136,7 +144,9 @@ function startUp(platform, p, node, run, launch) {
 function install({ source, vaultPath, employee, home = os.homedir(), platform = process.platform, activate = true, node = process.execPath, run = runPowershell, launch = launchDirect }) {
   const p = paths(home, platform);
   const config = path.join(p.data, 'config.json');
-  const fresh = !fs.existsSync(config);
+  const damaged = fs.existsSync(config) && !readSettings(config);
+  const fresh = damaged || !fs.existsSync(config);
+  if (damaged && !vaultPath) throw new Error('The settings file cannot be read. Run Install to choose the vault folder and person again.');
   if (fresh) {
     const looksRight = vaultPath && ['Jobs', 'Calendar'].every((d) => fs.existsSync(path.join(vaultPath, d)));
     if (!looksRight) throw new Error('That folder does not look like the vault. Choose "1. Oak & Stone Vault" (it contains Jobs and Calendar).');
@@ -145,7 +155,8 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
     throw new Error('That folder is not a dashboard update. Choose the "app" folder from Green Automations.');
   }
   const { version } = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
-  if (!/^[\w.-]+$/.test(version)) throw new Error('Bad version number.');
+  // The version becomes a folder name, so nothing but "1.2.3" or "1.2.3-rc.1" is accepted.
+  if (!/^\d+\.\d+\.\d+(-[A-Za-z0-9]+(\.[A-Za-z0-9]+)*)?$/.test(version)) throw new Error('Bad version number.');
   // Once a signing key is installed, every update must be signed with it. The trusted copy sits
   // outside the version folders, so neither a keyless package nor Roll back can switch this off.
   const trusted = path.join(p.root, 'release-key.pub');
@@ -179,6 +190,11 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
   writeWhole(path.join(p.root, 'current.txt'), version);
 
   fs.mkdirSync(p.data, { recursive: true });
+  const warnings = [];
+  if (damaged) {
+    fs.copyFileSync(config, `${config}.damaged`);
+    warnings.push('The old settings file could not be read. It was kept as "config.json.damaged" and new settings were made. Email addresses and the saving switch need to be set again.');
+  }
   if (fresh) {
     writeWhole(config, JSON.stringify({
       vaultPath, port: DEFAULTS.port, employee, allowSaves: false, timeZone: DEFAULTS.timeZone,
@@ -186,7 +202,6 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
     }, null, 2));
   }
   const { port } = loadConfig(config);
-  const warnings = [];
   for (const f of autostartFiles(platform, { launcher: path.join(p.root, 'launch.js'), node, config, home, desktop: realDesktop(platform, run) })) {
     // Security software can block writing to the desktop. That must not leave the dashboard stopped.
     try {
@@ -256,10 +271,10 @@ async function askSettings() {
 }
 
 /** Confirms our own dashboard answers, not another program using the same port. */
-async function answering(port, version) {
-  for (let i = 0; i < 20; i++) {
+async function answering(port, version, tries = 20) {
+  for (let i = 0; i < tries; i++) {
     try {
-      const h = await (await fetch(`http://127.0.0.1:${port}/api/health`)).json();
+      const h = await (await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) })).json();
       if (h.app === 'oak-stone-dashboard' && h.version === version) return true;
     } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 500));
@@ -285,11 +300,12 @@ async function main() {
     console.log('Choose the new app folder from Green Automations...');
     source = chooseFolder('Choose the new app folder');
     if (!source) throw new Error('No folder chosen.');
-  } else if (!fs.existsSync(config)) {
+  } else if (!readSettings(config)) {
+    if (fs.existsSync(config)) console.log('The settings file cannot be read, so please choose the settings again.');
     settings = await askSettings();
   } else if (/^c/i.test(await question('Press Return to keep your settings, or type C to change the vault folder or person: '))) {
     settings = await askSettings();
-    const current = JSON.parse(fs.readFileSync(config, 'utf8').replace(/^\uFEFF/, ''));
+    const current = readSettings(config);
     if (!fs.existsSync(path.join(settings.vaultPath || '.', 'Jobs'))) throw new Error('That folder does not look like the vault.');
     writeWhole(config, JSON.stringify({ ...current, ...settings }, null, 2));
   }
@@ -301,5 +317,5 @@ async function main() {
   console.log(`\nInstalled and running: version ${done.version}.\nUse the "Oak & Stone Dashboard" icon on your desktop.\nTools (update, roll back, restore, uninstall): ${path.join(done.root, 'versions', done.version, 'installers')}`);
 }
 
-module.exports = { install, rollback, uninstall, autostartFiles, paths, launchDirect, LABEL, TASK };
+module.exports = { install, rollback, uninstall, answering, autostartFiles, paths, launchDirect, LABEL, TASK };
 if (require.main === module) main().catch((err) => { console.error(`\nNot completed: ${err.message}`); process.exitCode = 1; });

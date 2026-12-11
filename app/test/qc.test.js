@@ -500,3 +500,80 @@ test('Copy and open Claude copies before the new tab takes the focus away', asyn
   assert.ok(opened);
   assert.strictEqual(page.toast.text, 'Question copied. Paste it into Claude and send.');
 });
+
+// ---- Second review, round 2: repairing a damaged installation ----
+const broken = () => {
+  const vault = makeSampleVault(tmp(), { today: todayIn('America/Chicago') });
+  const home = tmp();
+  const options = { source: APP, home, platform: 'win32', activate: false, run: () => '' };
+  const { config } = install({ ...options, vaultPath: vault, employee: 'Zack' });
+  fs.writeFileSync(config, '{ "vaultPath": "C:\\Users\\x" }'); // single backslashes: not valid
+  return { vault, config, options };
+};
+
+test('installing over a damaged settings file asks for them again and keeps the damaged copy', () => {
+  const { vault, config, options } = broken();
+  const done = install({ ...options, vaultPath: vault, employee: 'Zack' });
+  assert.deepStrictEqual(loadConfig(config).problems, []);
+  assert.match(fs.readFileSync(`${config}.damaged`, 'utf8'), /Users/);
+  assert.match(done.warning, /config\.json\.damaged/);
+});
+
+test('with a damaged settings file and no new choices, the installer says what to do', () => {
+  const { config, options } = broken();
+  assert.throws(() => install(options), /settings file cannot be read.*Install/i);
+  assert.ok(!fs.existsSync(`${config}.damaged`));
+});
+
+test('Restore a note explains a damaged settings file instead of crashing', () => {
+  const { config } = broken();
+  const out = require('child_process').spawnSync(process.execPath, [path.join(APP, 'scripts', 'restore.js')], { env: { ...process.env, OAKSTONE_CONFIG: config }, cwd: path.dirname(config), input: '\n', encoding: 'utf8' });
+  assert.strictEqual(out.stderr, '');
+  assert.match(out.stdout, /settings file/i);
+});
+
+test('the installer does not wait for ever on a program that never answers', { timeout: 15000 }, async () => {
+  const { answering } = require('../scripts/install');
+  const silent = http.createServer(() => {});
+  const port = await listen(silent);
+  try {
+    assert.strictEqual(await answering(port, '1', 2), false);
+  } finally { silent.closeAllConnections(); silent.close(); }
+});
+
+test('the watchdog keeps going when it cannot write its process file', async () => {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, 'server.pid'));
+  const port = await freePort();
+  const vault = makeSampleVault(tmp(), { today: todayIn('America/Chicago') });
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ vaultPath: vault, port }));
+  const child = spawn(process.execPath, [path.join(APP, 'scripts', 'supervisor.js'), path.join(dir, 'config.json')], { stdio: 'ignore' });
+  try {
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      up = await fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.ok, () => false);
+    }
+    assert.ok(up);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.strictEqual(child.exitCode, null);
+  } finally {
+    child.kill('SIGKILL');
+  }
+});
+
+test('an update whose version number is a folder trick is refused before anything is touched', () => {
+  const vault = makeSampleVault(tmp(), { today: todayIn('America/Chicago') });
+  const home = tmp();
+  const options = { home, platform: 'win32', activate: false, run: () => '' };
+  const { root, version } = install({ ...options, source: APP, vaultPath: vault, employee: 'Zack' });
+  for (const bad of ['..', '.', '1', 'latest']) {
+    const source = tmp();
+    fs.writeFileSync(path.join(source, 'package.json'), JSON.stringify({ version: bad }));
+    fs.writeFileSync(path.join(source, 'server.js'), '');
+    fs.mkdirSync(path.join(source, 'scripts'));
+    assert.throws(() => install({ ...options, source }), /version number/i, bad);
+  }
+  assert.ok(fs.existsSync(path.join(root, 'versions', version, 'server.js')));
+  assert.ok(fs.existsSync(path.join(root, 'current.txt')));
+});

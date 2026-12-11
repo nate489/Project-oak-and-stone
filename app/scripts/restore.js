@@ -5,10 +5,13 @@ const { loadConfig } = require('../lib/config');
 const { createWriter } = require('../lib/writeback');
 
 const cfg = loadConfig(process.env.OAKSTONE_CONFIG);
-const writer = createWriter({ root: cfg.vaultPath, dataDir: cfg.dataDir });
-const list = writer.listBackups().slice(0, 20);
+// Without a vault folder there is nowhere safe to put a copy back.
+const writer = cfg.vaultPath ? createWriter({ root: cfg.vaultPath, dataDir: cfg.dataDir }) : null;
+const list = writer ? writer.listBackups().slice(0, 20) : [];
 
-if (!list.length) {
+if (!writer) {
+  console.log(`Nothing was changed. The settings file has a problem:\n  ${cfg.problems.join('\n  ')}\nRun Install, then try again.`);
+} else if (!list.length) {
   console.log('There are no backups yet.');
 } else {
   // The id starts with the UTC time the copy was taken.

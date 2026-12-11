@@ -214,8 +214,9 @@ function notePage(ctx, rel) {
   const event = snap.events.find((e) => e.rel === rel);
   if (!log && !event) return null;
   if (event) {
+    const job = snap.jobs.find((j) => j.name.toLowerCase() === event.job.toLowerCase());
     return layout(ctx, { title: event.title, nav: 'calendar', body: html`<article class="panel note"><h1>${event.title}</h1>
-<div class="meta">${snap.jobs.some((j) => j.name === event.job) ? html`<a href="${jobUrl(event.job)}">${event.job}</a>` : event.job ? html`<span>${event.job}</span>` : ''}<span>${format(event.date, { weekday: 'long', month: 'long', day: 'numeric' })}</span><span>${eventTime(event)}</span></div>
+<div class="meta">${job ? html`<a href="${jobUrl(job.name)}">${job.name}</a>` : event.job ? html`<span>${event.job}</span>` : ''}<span>${format(event.date, { weekday: 'long', month: 'long', day: 'numeric' })}</span><span>${eventTime(event)}</span></div>
 ${renderMarkdown(event.details)}<p class="muted path">${event.rel}</p></article>` });
   }
   const tasks = model.items(snap, cfg).filter((i) => i.rel === rel).map((i) => (log.isCopy ? { ...i, locked: true } : i));

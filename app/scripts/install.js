@@ -141,6 +141,9 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
     const looksRight = vaultPath && ['Jobs', 'Calendar'].every((d) => fs.existsSync(path.join(vaultPath, d)));
     if (!looksRight) throw new Error('That folder does not look like the vault. Choose "1. Oak & Stone Vault" (it contains Jobs and Calendar).');
   }
+  if (!['package.json', 'server.js', 'scripts'].every((f) => fs.existsSync(path.join(source, f)))) {
+    throw new Error('That folder is not a dashboard update. Choose the "app" folder from Green Automations.');
+  }
   const { version } = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
   if (!/^[\w.-]+$/.test(version)) throw new Error('Bad version number.');
   // Once a signing key is installed, every update must be signed with it. The trusted copy sits

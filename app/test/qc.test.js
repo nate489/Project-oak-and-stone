@@ -377,3 +377,22 @@ test('date filters and the "later" list include the right things', () => {
   const desk = model.buildDesk(snap, {}, none, '2027-01-01');
   assert.deepStrictEqual([desk.week.map((i) => i.text), desk.later.map((i) => i.text)], [['a'], ['b', 'c']]);
 });
+
+test('a calendar note that spells the job in other capitals still links to the job', async () => {
+  const s = await start();
+  try {
+    fs.writeFileSync(path.join(s.root, 'Calendar/qc.md'), '---\ntitle: Caps\ndate: 2027-01-05\njob: maple ridge\n---\n');
+    await s.app.snapshot(true);
+    const res = await s.request(`/note?rel=${encodeURIComponent('Calendar/qc.md')}`);
+    assert.ok(res.text.includes('href="/job?name=Maple+Ridge"'), 'no link to the job');
+  } finally { await s.close(); }
+});
+
+test('choosing the wrong folder for an update gives a plain answer', () => {
+  const quiet = { home: tmp(), platform: 'win32', node: process.execPath, activate: false, run: () => '' };
+  install({ ...quiet, source: APP, vaultPath: makeSampleVault(tmp()), employee: 'Amos' });
+  const wrong = tmp();
+  assert.throws(() => install({ ...quiet, source: wrong }), /Choose the "app" folder/);
+  fs.writeFileSync(path.join(wrong, 'package.json'), '{"version":"9.0.0"}');
+  assert.throws(() => install({ ...quiet, source: wrong }), /Choose the "app" folder/);
+});

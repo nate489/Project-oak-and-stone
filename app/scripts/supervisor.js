@@ -22,11 +22,8 @@ function lockPath(dataDir) {
 
 function acquire(address, onStop) {
   return new Promise((resolve) => {
-    // A "stop" connection is left open until this process exits, so the caller knows it has stopped.
-    const server = net.createServer({ allowHalfOpen: true }, (c) => {
-      let stop = false;
-      c.on('data', (d) => { if (String(d).startsWith('stop')) { stop = true; onStop(); } });
-      c.on('end', () => { if (!stop) c.end(); });
+    const server = net.createServer((c) => {
+      c.on('data', (d) => { if (String(d).startsWith('stop')) onStop(); });
       c.on('error', () => {});
     });
     server.once('error', () => {
@@ -44,9 +41,11 @@ function acquire(address, onStop) {
   });
 }
 
+/** Resolves when the running copy has exited: the connection is left open until that closes it. */
 function stop(address) {
   return new Promise((resolve) => {
-    const c = net.connect(address, () => c.end('stop'));
+    const c = net.connect(address, () => c.write('stop'));
+    c.resume();
     c.on('close', resolve);
     c.on('error', () => resolve());
   });

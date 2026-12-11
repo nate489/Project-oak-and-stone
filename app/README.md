@@ -37,3 +37,6 @@ nothing is downloaded at install time.
 | [Threat model](docs/THREAT_MODEL.md) | security |
 | [Test results](docs/TEST_RESULTS.md) | requirement matrix, measurements |
 | [Release status](docs/RELEASE.md) | limitations, risks, review and acceptance checklists |
+| [Sending an update](docs/SENDING_UPDATES.md) | how to hand over a new version |
+| [Reusing this for another customer](docs/REUSE.md) | what to change, what to keep |
+| [Review drills](tools/qc/README.md) | the scripts used in the quality reviews |

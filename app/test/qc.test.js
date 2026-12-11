@@ -235,3 +235,18 @@ test('asterisks inside a web address do not break the link', () => {
   assert.ok(out.includes('href="https://example.com/a**b"'), out);
   assert.ok(out.includes('<strong>final</strong>'), out);
 });
+
+test('badly formed notes cannot stall the dashboard', () => {
+  const { parseNote } = require('../lib/notes');
+  const cases = [
+    () => parseNote(`## Action Items\n- [ ] [a::${' '.repeat(100000)}\n`),
+    () => parseNote(`## Action Items\n- [ ] ${'[a:: '.repeat(20000)}\n`),
+    () => renderMarkdown('['.repeat(100000)),
+  ];
+  for (const [i, run] of cases.entries()) {
+    const began = Date.now();
+    run();
+    assert.ok(Date.now() - began < 500, `case ${i} took ${Date.now() - began} ms`);
+  }
+  assert.deepStrictEqual({ ...parseNote('## Action Items\n- [ ] x [owner::   [[Amos]] ] [due:: 2027-01-01]\n').items[0].fields }, { owner: 'Amos', due: '2027-01-01' });
+});

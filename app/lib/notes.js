@@ -2,7 +2,8 @@
 const { parseFrontmatter } = require('./frontmatter');
 
 const CHECKBOX = /^(\s*[-*+] \[)([ xX])(\] )(.*)$/;
-const FIELD = /\[([A-Za-z_][\w-]*)::\s*((?:[^\[\]]|\[\[[^\]]*\]\]|\[[^\]]*\])*)\]/g;
+// No part of this may overlap another or run past the next "[", or one bad line stalls the page.
+const FIELD = /\[([A-Za-z_][\w-]*)::((?:[^\[\]]|\[\[[^\[\]]*\]\]|\[[^\[\]]*\])*)\]/g;
 
 /**
  * One note: properties, title, "## " sections and the checkboxes under "## Action Items".

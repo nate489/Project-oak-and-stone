@@ -9,11 +9,11 @@ const emphasis = (text) => text
 // Code and links are cut out first, so emphasis marks inside them are never rewritten.
 function inline(escaped) {
   return escaped
-    .split(/(`[^`]*`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/)
+    .split(/(`[^`]*`|\[[^\[\]]+\]\(https?:\/\/[^\s)\[]+\))/)
     .map((chunk, i) => {
       if (!(i % 2)) return emphasis(chunk);
       if (chunk[0] === '`') return `<code>${chunk.slice(1, -1)}</code>`;
-      const [, label, address] = /^\[([^\]]+)\]\((.*)\)$/.exec(chunk);
+      const [, label, address] = /^\[([^\[\]]+)\]\((.*)\)$/.exec(chunk);
       return `<a href="${address}" target="_blank" rel="noopener noreferrer">${emphasis(label)}</a>`;
     })
     .join('');

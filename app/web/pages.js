@@ -14,6 +14,14 @@ function url(path, params) {
 }
 const noteUrl = (rel) => url('/note', { rel });
 const jobUrl = (name, tab) => url('/job', { name, tab });
+// Small line icons for the main tabs. They are decoration, so hidden from screen readers.
+const ICONS = {
+  desk: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  meetings: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>',
+  emails: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+};
+const icon = (key) => raw(`<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[key]}</svg>`);
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 // Only the first number: an extension or a second number must not be run together with it.
 const dial = (phone) => (/\+?\(?\d[\d ().-]*\d/.exec(phone) || [''])[0].replace(/[^\d+]/g, '');
@@ -21,7 +29,7 @@ const dial = (phone) => (/\+?\(?\d[\d ().-]*\d/.exec(phone) || [''])[0].replace(
 /** `always`: show the page even without the vault (it is how someone finds out why). */
 function layout(ctx, { title, nav, body, always = false }) {
   const { cfg, snap, filters, token, version, today } = ctx;
-  const link = (key, path, label) => html`<a href="${url(path, filters)}" class="${nav === key ? 'on' : ''}"${nav === key ? raw(' aria-current="page"') : ''}>${label}</a>`;
+  const link = (key, path, label) => html`<a href="${url(path, filters)}" class="${nav === key ? 'on' : ''}"${nav === key ? raw(' aria-current="page"') : ''}>${icon(key)}${label}</a>`;
   const waiting = snap.available ? model.buildDesk(snap, cfg, { person: '', category: '', job: '' }, today).emails.length : 0;
   const issues = snap.warnings.length + snap.conflicts.length + ctx.reverted.length;
   const read = new Intl.DateTimeFormat('en-US', { timeZone: cfg.timeZone, hour: 'numeric', minute: '2-digit' }).format(new Date(snap.scannedAt));
@@ -31,11 +39,11 @@ function layout(ctx, { title, nav, body, always = false }) {
 <title>${title} · Oak &amp; Stone</title><link rel="icon" href="/public/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/public/style.css"><script src="/public/app.js" defer></script></head>
 <body><a class="skip" href="#content">Skip to content</a>
-<header class="top"><a class="brand" href="/"><img src="/public/icon.svg" alt="" width="32" height="32"><span>Oak &amp; Stone</span></a>
-<nav aria-label="Main">${link('desk', '/', 'My Desk')}${link('calendar', '/calendar', 'Calendar')}${link('meetings', '/meetings', 'Meetings')}
-<a href="${url('/emails', filters)}" class="${nav === 'emails' ? 'on' : ''}">Emails${waiting ? html` <span class="count">${waiting}</span>` : ''}</a></nav>
-<a class="status ${nav === 'feedback' ? 'on' : ''}" href="${url('/feedback', { from: nav === 'feedback' ? '' : nav || 'job' })}">Feedback</a>
-<a class="status ${nav === 'settings' ? 'on' : ''}" href="/settings">${cfg.employee || 'Settings'}${issues ? html` <span class="count warn" title="Things to check">${issues}</span>` : ''}</a></header>
+<header class="top"><a class="brand" href="/"><img src="/public/icon.svg" alt="" width="40" height="40"><span>Oak &amp; Stone</span></a>
+<div class="tools"><a class="status ${nav === 'feedback' ? 'on' : ''}" href="${url('/feedback', { from: nav === 'feedback' ? '' : nav || 'job' })}">Feedback</a>
+<a class="status ${nav === 'settings' ? 'on' : ''}" href="/settings">${cfg.employee || 'Settings'}${issues ? html` <span class="count warn" title="Things to check">${issues}</span>` : ''}</a></div></header>
+<nav class="tabs" aria-label="Main">${link('desk', '/', 'My Desk')}${link('calendar', '/calendar', 'Calendar')}${link('meetings', '/meetings', 'Meetings')}
+<a href="${url('/emails', filters)}" class="${nav === 'emails' ? 'on' : ''}">${icon('emails')}Emails${waiting ? html` <span class="count">${waiting}</span>` : ''}</a></nav>
 <main id="content" tabindex="-1">
 ${cfg.allowSaves ? '' : html`<p class="banner">View only. Ticking items and changing email status is turned off on this computer.</p>`}
 ${ctx.reverted.length ? html`<p class="banner alert">A change saved here has since been changed back. <a href="/settings">See which</a>.</p>` : ''}

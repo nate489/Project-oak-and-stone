@@ -132,6 +132,8 @@
       const body = `${message}\n\n---\nFrom: ${who || 'not set'}\nPage: ${page}\nDashboard version: ${version}`;
       const query = new URLSearchParams({ view: 'cm', fs: '1', to, su: `Dashboard feedback from ${who || 'Oak & Stone'}`, body });
       if (from) query.set('authuser', from);
+      // Gmail refuses very long links; opening one would lose the message in an error page.
+      if (query.toString().length > 7500) return say(`Too long to open in Gmail. Shorten it, or paste it into an email to ${to}.`, { error: true });
       window.open(`https://mail.google.com/mail/?${query}`, '_blank', 'noopener');
       say('Gmail is opening. Press Send there.');
     } else if (el.matches('[data-dismiss]')) {

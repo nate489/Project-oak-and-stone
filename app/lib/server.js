@@ -203,6 +203,8 @@ function createApp(cfg, { log = () => {} } = {}) {
     else if (route === '/feedback') page = pages.feedbackPage(ctx, VERSION, q.get('from'));
     else if (route === '/emails') page = pages.emailsPage(ctx);
     else if (route === '/settings') page = pages.settingsPage(ctx, { version: VERSION, backupDir: path.join(cfg.dataDir, 'backups') });
+    // A job or note page that is open while the vault goes away must not claim it was removed.
+    else if (!state.snap.available && (route === '/note' || route === '/job')) page = pages.missingVaultPage(ctx);
     else if (route === '/note') page = pages.notePage(ctx, q.get('rel'));
     else if (route === '/job') page = pages.jobPage(ctx, q.get('name'), q.get('tab'));
     if (!page) return send(res, 404, 'Not found', 'text/plain');

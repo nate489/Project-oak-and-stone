@@ -611,3 +611,37 @@ test('losing the race to create the access key keeps the key already on disk', (
   fs.writeFileSync(path.join(dir, 'access.key'), 'cut sho');
   assert.match(accessKey(dir), /^[0-9a-f]{48}$/);
 });
+
+// ---- Second review, round 4: pages when something is wrong ----
+test('with the vault missing, Settings and Feedback still work and explain why', async () => {
+  const s = await start({ vaultPath: path.join(tmp(), 'gone'), timeZone: 'Mars/Base' });
+  try {
+    const settings = (await s.request('/settings')).text;
+    assert.match(settings, /Settings and health/);
+    assert.match(settings, /is not a real time zone/);
+    assert.match((await s.request('/feedback')).text, /data-feedback/);
+    assert.match((await s.request('/')).text, /cannot find the vault/);
+  } finally { await s.close(); }
+});
+
+test('an open job or note page says the vault is missing, not that the page was removed', async () => {
+  const s = await start();
+  try {
+    assert.strictEqual((await s.request('/job?name=Maple%20Ridge')).status, 200);
+    fs.renameSync(path.join(s.root, 'Jobs'), path.join(s.root, 'Jobs-away'));
+    await s.app.snapshot(true);
+    for (const url of ['/job?name=Maple%20Ridge', '/note?rel=Calendar%2Fx.md']) {
+      const res = await s.request(url);
+      assert.strictEqual(res.status, 200, url);
+      assert.match(res.text, /cannot find the vault/);
+    }
+  } finally { await s.close(); }
+});
+
+test('a feedback message too long for a Gmail link is kept and explained, not sent into an error', async () => {
+  let opened = 0;
+  const page = pageScript({ value: '“'.repeat(4000), onOpen: () => { opened++; } });
+  await page.press('data-feedback', { to: 'help@example.com', page: 'My Desk', version: '1' });
+  assert.strictEqual(opened, 0);
+  assert.match(page.toast.text, /too long.*help@example\.com/i);
+});

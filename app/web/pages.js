@@ -18,7 +18,8 @@ const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 // Only the first number: an extension or a second number must not be run together with it.
 const dial = (phone) => (/\+?\(?\d[\d ().-]*\d/.exec(phone) || [''])[0].replace(/[^\d+]/g, '');
 
-function layout(ctx, { title, nav, body }) {
+/** `always`: show the page even without the vault (it is how someone finds out why). */
+function layout(ctx, { title, nav, body, always = false }) {
   const { cfg, snap, filters, token, version, today } = ctx;
   const link = (key, path, label) => html`<a href="${url(path, filters)}" class="${nav === key ? 'on' : ''}"${nav === key ? raw(' aria-current="page"') : ''}>${label}</a>`;
   const waiting = snap.available ? model.buildDesk(snap, cfg, { person: '', category: '', job: '' }, today).emails.length : 0;
@@ -39,7 +40,7 @@ function layout(ctx, { title, nav, body }) {
 ${cfg.allowSaves ? '' : html`<p class="banner">View only. Ticking items and changing email status is turned off on this computer.</p>`}
 ${ctx.reverted.length ? html`<p class="banner alert">A change saved here has since been changed back. <a href="/settings">See which</a>.</p>` : ''}
 ${snap.conflicts.length ? html`<p class="banner alert">${plural(snap.conflicts.length, 'conflicting copy', 'conflicting copies')} found in the vault. Saving on those notes is paused. <a href="/settings">See which</a>.</p>` : ''}
-${snap.available ? body : html`<section class="panel"><h1>The dashboard cannot find the vault</h1>
+${snap.available || always ? body : html`<section class="panel"><h1>The dashboard cannot find the vault</h1>
 <p>Check that OneDrive is signed in and the vault folder is set to “Always keep on this device”.</p>
 <p class="muted">Looking for: ${cfg.vaultPath || 'no folder set yet'}</p></section>`}
 </main>
@@ -295,7 +296,7 @@ function settingsPage(ctx, info) {
   const { cfg, snap } = ctx;
   const row = (k, v) => html`<dt>${k}</dt><dd>${v}</dd>`;
   const when = (t) => new Intl.DateTimeFormat('en-US', { timeZone: cfg.timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(t));
-  return layout(ctx, { title: 'Settings', nav: 'settings', body: html`
+  return layout(ctx, { title: 'Settings', nav: 'settings', always: true, body: html`
 <h1>Settings and health</h1>
 <section class="panel"><dl>
 ${row('This computer is used by', cfg.employee || 'Not set')}${row('Vault folder', cfg.vaultPath || 'Not set')}
@@ -310,12 +311,14 @@ ${snap.conflicts.length ? html`<section class="panel"><h2>Conflicting copies</h2
 <section class="panel"><h2>About syncing</h2><p>The dashboard reads the copy of the vault on this computer. It cannot tell whether OneDrive is up to date. “Saved” means saved on this computer. If two computers change the same note at the same moment, OneDrive may keep both or only one.</p></section>` });
 }
 
+const missingVaultPage = (ctx) => layout(ctx, { title: 'Vault not found', nav: '', body: '' });
+
 const PAGE_NAMES = { desk: 'My Desk', calendar: 'Calendar', meetings: 'Meetings', emails: 'Emails', job: 'A job page', settings: 'Settings' };
 
 function feedbackPage(ctx, version, from) {
   const { cfg } = ctx;
   const mine = cfg.employees.find((e) => e.name === cfg.employee);
-  return layout(ctx, { title: 'Feedback', nav: 'feedback', body: html`
+  return layout(ctx, { title: 'Feedback', nav: 'feedback', always: true, body: html`
 <h1>Tell us what to change</h1>
 <section class="panel note"><label for="feedback">What do you not like, or what is not working?</label>
 <textarea id="feedback" rows="7" maxlength="4000"></textarea>
@@ -323,4 +326,4 @@ function feedbackPage(ctx, version, from) {
 <p class="muted">This opens Gmail with your message to Green Automations. Check it and press Send. Nothing from the vault is added.</p></section>` });
 }
 
-module.exports = { feedbackPage, deskPage, calendarPage, meetingsPage, notePage, jobPage, emailsPage, settingsPage, url };
+module.exports = { missingVaultPage, feedbackPage, deskPage, calendarPage, meetingsPage, notePage, jobPage, emailsPage, settingsPage, url };

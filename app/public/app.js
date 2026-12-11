@@ -42,6 +42,7 @@
     const out = await save('/api/task', { ...task, done });
     await refresh(true);
     if (!out.ok) return say(out.message, { error: true });
+    if (out.status === 'already') return say(out.message); // someone else did it: nothing of ours to undo
     say(done ? 'Marked done. Saved on this computer.' : 'Marked not done. Saved on this computer.',
       { undo: () => setTask({ ...task, raw: out.raw }, !done) });
   }
@@ -53,10 +54,13 @@
     say(out.message, undoable ? { undo: () => setEmail({ rel: email.rel, from: to }, 'pending', false) } : {});
   }
 
+  const TYPED = 'textarea[id], .search input:not([type="hidden"])';
+
   function snapshotView() {
     return {
       open: new Map([...document.querySelectorAll('details[data-key]')].map((d) => [d.dataset.key, d.open])),
-      typed: [...document.querySelectorAll('textarea[id]')].map((t) => [t.id, t.value]),
+      // Only what the person has typed but not sent; everything else comes fresh from the vault.
+      typed: [...document.querySelectorAll(TYPED)].filter((t) => t.value !== t.defaultValue).map((t) => [t.name || t.id, t.value]),
       focus: document.activeElement?.getAttribute('aria-label'),
       x: scrollX,
       y: scrollY,
@@ -65,20 +69,23 @@
 
   function restoreView(v) {
     for (const d of document.querySelectorAll('details[data-key]')) if (v.open.has(d.dataset.key)) d.open = v.open.get(d.dataset.key);
-    for (const [id, value] of v.typed) { const box = document.getElementById(id); if (box) box.value = value; }
+    for (const [key, value] of v.typed) { const box = [...document.querySelectorAll(TYPED)].find((t) => (t.name || t.id) === key); if (box) box.value = value; }
     if (v.focus) [...document.querySelectorAll('[aria-label]')].find((e) => e.getAttribute('aria-label') === v.focus)?.focus({ preventScroll: true });
     scrollTo(v.x, v.y);
   }
 
   // Swap in the new content without a page reload.
+  let newest = 0;
   async function refresh(force) {
     const active = document.activeElement;
     if (!force && (busy || (active && active.matches('input, select, textarea')))) return false;
+    const mine = ++newest;
     try {
       const res = await fetch(location.href, { cache: 'no-store' });
       if (res.status === 404) say('This page was moved or removed in the vault.', { error: true });
       if (!res.ok) return false;
       const next = new DOMParser().parseFromString(await res.text(), 'text/html');
+      if (mine !== newest) return false; // a later refresh is on its way: do not put older content back
       const view = snapshotView();
       for (const sel of ['#content', 'header.top', 'footer.foot']) {
         const from = next.querySelector(sel);
@@ -94,18 +101,20 @@
   }
 
   let offline = false;
-  async function poll() {
-    if (!document.hidden) {
-      try {
-        const res = await fetch('/api/version', { cache: 'no-store' });
-        const out = await res.json();
-        if (offline) { offline = false; toast.hidden = true; await refresh(true); }
-        else if (out.version !== version) await refresh(false);
-      } catch {
-        if (!offline) say('The dashboard is restarting. What you see may be out of date.', { error: true });
-        offline = true;
-      }
+  async function check() {
+    try {
+      const res = await fetch('/api/version', { cache: 'no-store' });
+      if (res.status === 401) return say('Open the dashboard again from the desktop icon.', { error: true });
+      const out = await res.json();
+      if (offline) { offline = false; toast.hidden = true; await refresh(true); }
+      else if (out.version !== version) await refresh(false);
+    } catch {
+      if (!offline) say('The dashboard is restarting. What you see may be out of date.', { error: true });
+      offline = true;
     }
+  }
+  async function poll() {
+    if (!document.hidden) await check();
     setTimeout(poll, 5000);
   }
 
@@ -153,7 +162,5 @@
   });
 
   setTimeout(poll, 5000);
-  document.addEventListener('visibilitychange', async () => {
-    if (!document.hidden) { const res = await fetch('/api/version').catch(() => null); if (res && (await res.json()).version !== version) refresh(false); }
-  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 })();

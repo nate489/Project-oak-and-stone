@@ -279,3 +279,101 @@ test('an update switches versions before stopping the old copy, so a timed resta
   assert.strictEqual(version, '9.0.0', 'current.txt when the old copy was told to stop');
   assert.ok(script.includes(path.join('versions', one.version)), 'the old copy is stopped by its own code');
 });
+
+// The checks below already worked; sabotage testing showed nothing would notice if they broke.
+const maple = 'Jobs/Active/Maple Ridge';
+const taskNote = '## Action Items\n- [ ] thing\n';
+function saver(options = {}) {
+  const root = makeSampleVault(tmp());
+  const dataDir = tmp();
+  const rel = `${maple}/Logs/qc.md`;
+  fs.writeFileSync(path.join(root, rel), taskNote);
+  const writer = createWriter({ root, dataDir, allowSaves: true, quietMs: 0, ...options });
+  const tick = (r = rel) => writer.setTask({ rel: r, line: 2, raw: '- [ ] thing', done: true });
+  return { root, dataDir, rel, file: path.join(root, rel), writer, tick };
+}
+
+test('a save never goes through a linked folder or into a hard-linked file', { skip: process.platform === 'win32' }, async () => {
+  const s = saver();
+  const outside = tmp();
+  fs.writeFileSync(path.join(outside, 'qc.md'), taskNote);
+  const job = path.join(s.root, 'Jobs/Active/Linked');
+  fs.mkdirSync(job);
+  fs.symlinkSync(outside, path.join(job, 'Logs'));
+  assert.strictEqual((await s.tick('Jobs/Active/Linked/Logs/qc.md')).status, 'denied');
+  assert.strictEqual(fs.readFileSync(path.join(outside, 'qc.md'), 'utf8'), taskNote);
+  fs.linkSync(s.file, path.join(outside, 'second-name.md'));
+  assert.strictEqual((await s.tick()).status, 'denied');
+});
+
+test('a note that is not clean UTF-8 is never rewritten', async () => {
+  const s = saver();
+  const bytes = Buffer.concat([Buffer.from(taskNote), Buffer.from([0xff, 0xfe, 0x0a])]);
+  fs.writeFileSync(s.file, bytes);
+  assert.strictEqual((await s.tick()).status, 'denied');
+  assert.ok(fs.readFileSync(s.file).equals(bytes));
+});
+
+test('a change that lands while the save is waiting for a locked file wins', async () => {
+  let s;
+  s = saver({ rename: async () => { fs.writeFileSync(s.file, 'someone else\n'); throw Object.assign(new Error(), { code: 'EBUSY' }); } });
+  assert.strictEqual((await s.tick()).status, 'stale');
+  assert.strictEqual(fs.readFileSync(s.file, 'utf8'), 'someone else\n');
+});
+
+test('an email note without one clear status line is left alone', async () => {
+  const s = saver();
+  const rel = `${maple}/Outreach/qc.md`;
+  for (const text of ['status: pending\n', '---\nstatus: pending\nstatus: sent\n---\n']) {
+    fs.writeFileSync(path.join(s.root, rel), text);
+    assert.strictEqual((await s.writer.setEmail({ rel, from: 'pending', to: 'denied' })).status, 'denied');
+    assert.strictEqual(fs.readFileSync(path.join(s.root, rel), 'utf8'), text);
+  }
+});
+
+test('a tampered backup list cannot make restore write somewhere else', async () => {
+  const s = saver();
+  await s.tick();
+  const [{ id }] = s.writer.listBackups();
+  for (const rel of ['../outside.md', 'Jobs/Active/../../x/Logs/a.md', 'Calendar/a.md']) {
+    fs.writeFileSync(path.join(s.dataDir, 'backup-index.jsonl'), `${JSON.stringify({ id, rel })}\n`);
+    assert.throws(() => s.writer.restore(id), /No such backup/, rel);
+  }
+});
+
+test('oversized and wrongly shaped requests are refused', async () => {
+  const s = await start();
+  try {
+    assert.strictEqual((await s.post('/api/task', { raw: 'x'.repeat(40000) })).status, 413);
+    assert.strictEqual((await s.post('/api/task', [1])).status, 400);
+    assert.strictEqual((await s.post('/api/other', {})).status, 404);
+  } finally { await s.close(); }
+});
+
+test('a signed install refuses a package with no public key, and keys are never overwritten', () => {
+  const keys = tmp();
+  const key = path.join(keys, 'k.pem');
+  const first = newer('1.0.0');
+  release.keygen(key, first);
+  assert.throws(() => release.keygen(key, first), /already exists/);
+  release.sign(first, key);
+  const quiet = { home: tmp(), platform: 'win32', node: process.execPath, activate: false, run: () => '' };
+  install({ ...quiet, source: first, vaultPath: makeSampleVault(tmp()), employee: 'Amos' });
+  const keyless = newer('2.0.0');
+  fs.copyFileSync(path.join(first, 'release-key.pub'), path.join(keyless, 'release-key.pub'));
+  release.sign(keyless, key);
+  fs.rmSync(path.join(keyless, 'release-key.pub'));
+  assert.throws(() => install({ ...quiet, source: keyless }), /signature|changed|public key/);
+  assert.throws(() => install({ ...quiet, source: newer('../../x') }), /version|signed/i);
+});
+
+test('date filters and the "later" list include the right things', () => {
+  const model = require('../lib/model');
+  const log = (date) => ({ rel: date, job: 'J', stage: 'active', date, time: '', type: 'meeting', title: date, summary: '', author: '', people: [], body: '', items: [] });
+  const snap = { jobs: [{ name: 'J', stage: 'active' }], logs: ['2027-01-01', '2027-01-05', '2027-01-09'].map(log), events: [], emails: [] };
+  const none = { person: '', category: '', job: '' };
+  assert.deepStrictEqual(model.search(snap, {}, none, { from: '2027-01-05', to: '2027-01-05' }).map((l) => l.date), ['2027-01-05']);
+  snap.logs = [{ ...log('2027-01-01'), items: [['a', '2027-01-08'], ['b', '2027-01-09'], ['c', '']].map(([t, due], i) => ({ line: i, raw: t, done: false, text: t, fields: due ? { due } : {} })) }];
+  const desk = model.buildDesk(snap, {}, none, '2027-01-01');
+  assert.deepStrictEqual([desk.week.map((i) => i.text), desk.later.map((i) => i.text)], [['a'], ['b', 'c']]);
+});

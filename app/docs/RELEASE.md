@@ -30,7 +30,7 @@ the switch with the customer first:
 - [ ] `lib/writeback.js` and `lib/conflicts.js`: can any input lose or damage a note?
 - [ ] `lib/server.js`: Host, Origin, token, routes
 - [ ] `scripts/install.js` and the `.bat` files on a real Windows computer
-- [ ] Signing key made, stored safely, public key in the package
+- Signing key: **skipped by decision (2026-12-11)**. Updates are unchecked; hand them over in person or by a trusted route
 - [ ] Re-review of the fixes made after the AI review
 
 ## Customer acceptance checklist
@@ -54,7 +54,7 @@ the switch with the customer first:
 - [ ] Restore a note from a backup
 - [ ] Damage a copy of the settings file and confirm Install asks again and recovers
 - [ ] Tap a phone number and press "Copy and open Claude" in their browser (Brave on Amos's computer)
-- [ ] Update with a signed package, then roll back
+- [ ] Update with a new package (unsigned), then roll back
 - [ ] Only then set `allowSaves` to `true`
 - [ ] Amos and Zack sign off
 

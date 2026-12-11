@@ -62,8 +62,9 @@ For every release, then send the whole `app` folder:
 node scripts/release.js sign ~/oak-stone-signing.pem
 ```
 
-**No key has been made yet.** Until `release-key.pub` ships with the first install, updates are not
-checked. Make the key before installing at the customer.
+**Decision 2026-12-11: signing is not used for now.** No key has been made, so updates are not
+checked. Install and update by hand, from a package you handed over yourself. To turn it on later,
+make the key and ship `release-key.pub` with an install; after that every update must be signed.
 
 ## Go back / remove
 **Roll back** returns to the previous version. **Uninstall** removes the program and autostart;

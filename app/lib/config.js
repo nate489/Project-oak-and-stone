@@ -10,7 +10,7 @@ function defaultDataDir() {
 }
 
 const DEFAULTS = {
-  vaultPath: '', port: 3210, requireKey: true, supportEmail: 'nate@greenautomationsar.com', employee: '', allowSaves: false, quietSeconds: 15, timeZone: 'America/Chicago',
+  vaultPath: '', port: 3210, requireKey: true, supportEmail: 'nate@greenautomationsar.com', employee: '', allowSaves: false, quietSeconds: 15, timeZone: 'America/Chicago', openAtSignIn: true,
   employees: [{ name: 'Amos', email: '' }, { name: 'Zack', email: '' }], nameAliases: { Dad: 'Amos' }, computerNames: [],
 };
 
@@ -38,6 +38,10 @@ function loadConfig(file = process.env.OAKSTONE_CONFIG || path.join(defaultDataD
   if (raw.allowSaves !== undefined) {
     if (typeof raw.allowSaves === 'boolean') cfg.allowSaves = raw.allowSaves;
     else problems.push('"allowSaves" must be true or false. Saving is off.');
+  }
+  if (raw.openAtSignIn !== undefined) {
+    if (typeof raw.openAtSignIn === 'boolean') cfg.openAtSignIn = raw.openAtSignIn;
+    else problems.push('"openAtSignIn" must be true or false. It stays on.');
   }
   if (Number.isFinite(raw.quietSeconds) && raw.quietSeconds >= 0 && raw.quietSeconds <= 600) cfg.quietSeconds = raw.quietSeconds;
   if (raw.timeZone !== undefined) {

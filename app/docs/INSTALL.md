@@ -38,6 +38,9 @@ person's company Gmail address so "Edit & send" opens the right account, and add
 names to `computerNames` so their conflict copies are recognised for certain. Restart the computer
 to apply.
 
+`openAtSignIn`: `true` by default. The dashboard page opens after install or update and each time the
+person signs in. Set `false` to stop the sign-in pop-up; the dashboard still starts in the background.
+
 `allowSaves`: leave `false` until the two-computer test in RELEASE.md passes.
 
 ## Tools after installing

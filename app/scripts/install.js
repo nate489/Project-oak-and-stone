@@ -40,7 +40,7 @@ function autostartFiles(platform, { launcher, node, config, home, desktop }) {
   if (platform === 'win32') {
     const args = `--headless "${node}" "${launcher}" "${config}"`;
     return [
-      { file: path.join(p.startup, 'Oak and Stone Dashboard.lnk'), args },
+      { file: path.join(p.startup, 'Oak and Stone Dashboard.lnk'), args: `${args} "login"` },
       { file: path.join(p.desktop, 'Oak & Stone Dashboard.lnk'), args: `${args} "open"` },
     ];
   }
@@ -54,8 +54,13 @@ function autostartFiles(platform, { launcher, node, config, home, desktop }) {
 <key>WorkingDirectory</key><string>${xml(home)}</string>
 </dict></plist>
 `;
+  // A second entry that runs once per sign-in and opens the page. The first one stays silent.
+  const loginPlist = plist.replace(`<key>Label</key><string>${LABEL}</string>`, `<key>Label</key><string>${LABEL}.login</string>`)
+    .replace(`<string>${xml(config)}</string></array>`, `<string>${xml(config)}</string><string>login</string></array>`)
+    .replace('<key>StartInterval</key><integer>300</integer>\n', '');
   return [
     { file: path.join(p.startup, `${LABEL}.plist`), content: plist },
+    { file: path.join(p.startup, `${LABEL}.login.plist`), content: loginPlist },
     { file: path.join(p.desktop, 'Oak & Stone Dashboard.command'), content: `#!/bin/sh\nexec ${sh(node)} ${sh(launcher)} ${sh(config)} open\n`, mode: 0o755 },
   ];
 }
@@ -101,7 +106,7 @@ const LAUNCHER = `'use strict';
 const fs = require('fs');
 const path = require('path');
 const version = fs.readFileSync(path.join(__dirname, 'current.txt'), 'utf8').trim();
-const script = process.argv[3] === 'open' ? 'open.js' : 'supervisor.js';
+const script = ['open', 'login'].includes(process.argv[3]) ? 'open.js' : 'supervisor.js';
 require(path.join(__dirname, 'versions', version, 'scripts', script)).main();
 `;
 
@@ -310,12 +315,18 @@ async function main() {
     writeWhole(config, JSON.stringify({ ...current, ...settings }, null, 2));
   }
   const done = install({ source, ...settings });
-  if (!(await answering(done.port, done.version))) {
-    throw new Error(`Installed, but the dashboard is not answering on port ${done.port}. Another program may be using it. See logs/dashboard.log in ${path.dirname(done.config)}.`);
-  }
-  if (done.warning) console.log(`\nNote: ${done.warning}`);
-  console.log(`\nInstalled and running: version ${done.version}.\nUse the "Oak & Stone Dashboard" icon on your desktop.\nTools (update, roll back, restore, uninstall): ${path.join(done.root, 'versions', done.version, 'installers')}`);
+  await finish(done);
 }
 
-module.exports = { install, rollback, uninstall, answering, autostartFiles, paths, launchDirect, LABEL, TASK };
+/** Confirms our dashboard answers, says so, and opens the page. */
+async function finish(done, { check = answering, open = (config) => require('./open').openDashboard({ configFile: config }), say = console.log } = {}) {
+  if (!(await check(done.port, done.version))) {
+    throw new Error(`Installed, but the dashboard is not answering on port ${done.port}. Another program may be using it. See logs/dashboard.log in ${path.dirname(done.config)}.`);
+  }
+  if (done.warning) say(`\nNote: ${done.warning}`);
+  say(`\nInstalled and running: version ${done.version}.\nOpening the dashboard now. Later, use the "Oak & Stone Dashboard" icon on your desktop. It also opens each time you sign in.\nTools (update, roll back, restore, uninstall): ${path.join(done.root, 'versions', done.version, 'installers')}`);
+  await open(done.config);
+}
+
+module.exports = { install, rollback, uninstall, answering, finish, autostartFiles, paths, launchDirect, LABEL, TASK };
 if (require.main === module) main().catch((err) => { console.error(`\nNot completed: ${err.message}`); process.exitCode = 1; });

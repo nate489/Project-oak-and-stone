@@ -645,3 +645,62 @@ test('a feedback message too long for a Gmail link is kept and explained, not se
   assert.strictEqual(opened, 0);
   assert.match(page.toast.text, /too long.*help@example\.com/i);
 });
+
+// --- open the dashboard after install and at sign-in ---------------------------------------
+const { autostartFiles, finish } = require('../scripts/install');
+
+test('sign-in setting: on unless switched off, and a bad value is reported and ignored', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oak-signin-'));
+  const make = (extra) => { const f = path.join(dir, `c${Math.random()}.json`); fs.writeFileSync(f, JSON.stringify({ vaultPath: dir, ...extra })); return loadConfig(f); };
+  assert.strictEqual(make({}).openAtSignIn, true);
+  assert.strictEqual(make({ openAtSignIn: false }).openAtSignIn, false);
+  const bad = make({ openAtSignIn: 'no' });
+  assert.strictEqual(bad.openAtSignIn, true);
+  assert.ok(bad.problems.some((p) => /openAtSignIn/.test(p)));
+});
+
+test('Windows sign-in shortcut opens the page; Mac gets a second, run-once sign-in entry', () => {
+  const win = autostartFiles('win32', { home: 'C:\\Users\\a', launcher: 'C:\\x\\launch.js', node: 'C:\\n\\node.exe', config: 'C:\\c.json', desktop: 'C:\\Users\\a\\Desktop' });
+  const startup = win.find((f) => /Startup/.test(f.file));
+  assert.ok(startup.args.endsWith(' "login"'), startup.args);
+  const mac = autostartFiles('darwin', { home: '/Users/a', launcher: '/Users/a/launch.js', node: '/n/node', config: '/c.json' });
+  const main = mac.find((f) => /oakstone\.plist$/.test(f.file));
+  const login = mac.find((f) => /oakstone\.login\.plist$/.test(f.file));
+  assert.ok(main && login);
+  assert.match(login.content, /<string>login<\/string>/);
+  assert.match(login.content, /RunAtLoad/);
+  assert.ok(!/StartInterval/.test(login.content), 'it must run once per sign-in, not every 5 minutes');
+  assert.ok(!/<string>login<\/string>/.test(main.content), 'the background keeper stays silent');
+});
+
+test('the launcher sends "login" and "open" to the page opener and everything else to the keeper', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'oak-launch-'));
+  install({ home, platform: 'darwin', source: path.join(__dirname, '..'), vaultPath: makeSampleVault(fs.mkdtempSync(path.join(os.tmpdir(), 'oak-v-'))), employee: 'Amos', activate: false });
+  const launcher = fs.readFileSync(path.join(home, 'Library', 'Application Support', 'OakStoneDashboardApp', 'launch.js'), 'utf8');
+  assert.match(launcher, /'login'/);
+  assert.match(launcher, /'open'/);
+});
+
+test('at sign-in the page opens only if the setting is on; the icon always opens it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oak-open-'));
+  const vault = makeSampleVault(path.join(dir, 'v'));
+  const write = (extra) => { const f = path.join(dir, 'config.json'); fs.writeFileSync(f, JSON.stringify({ vaultPath: vault, port: 3977, requireKey: false, ...extra })); return f; };
+  const seen = [];
+  const go = (config, login) => openDashboard({ configFile: config, login, browse: (u) => seen.push(u), kick: () => true, launch: () => {}, tries: 1 });
+  await go(write({ openAtSignIn: false }), true);
+  assert.strictEqual(seen.length, 0, 'switched off: nothing opens at sign-in');
+  await go(write({ openAtSignIn: false }), false);
+  assert.strictEqual(seen.length, 1, 'the icon still opens it');
+  await go(write({ openAtSignIn: true }), true);
+  assert.strictEqual(seen.length, 2);
+});
+
+test('after install or update the page opens, but not if the dashboard is not answering', async () => {
+  const done = { port: 1, version: '9.9.9', config: '/c.json', root: '/r' };
+  const said = []; let opened = 0;
+  await finish(done, { check: async () => true, open: async () => { opened++; }, say: (m) => said.push(m) });
+  assert.strictEqual(opened, 1);
+  assert.match(said.join(' '), /Installed and running/);
+  await assert.rejects(finish(done, { check: async () => false, open: async () => { opened++; }, say: () => {} }), /not answering/);
+  assert.strictEqual(opened, 1, 'no page is opened when the dashboard is down');
+});

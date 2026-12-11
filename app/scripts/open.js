@@ -33,7 +33,7 @@ async function ours(port, key) {
   } catch { return false; }
 }
 
-async function openDashboard({ configFile = process.argv[2], browse = openBrowser, kick = startService, launch = startDirectly, tries = 30 } = {}) {
+async function openDashboard({ configFile = process.argv[2], login = false, browse = openBrowser, kick = startService, launch = startDirectly, tries = 30 } = {}) {
   const cfg = loadConfig(configFile);
   const key = cfg.requireKey ? accessKey(cfg.dataDir) : null;
   let up = await ours(cfg.port, key);
@@ -42,10 +42,12 @@ async function openDashboard({ configFile = process.argv[2], browse = openBrowse
     await new Promise((r) => setTimeout(r, 500));
     up = await ours(cfg.port, key);
   }
+  // At sign-in the page opens only if the setting allows it; the desktop icon always opens it.
+  if (login && !cfg.openAtSignIn) return;
   const base = `http://127.0.0.1:${cfg.port}/`;
   // The key is only handed to a program that passed the check above.
   browse(up && key ? `${base}open?key=${key}` : base);
 }
 
-module.exports = { openDashboard, main: () => openDashboard() };
+module.exports = { openDashboard, main: () => openDashboard({ login: process.argv[3] === 'login' }) };
 if (require.main === module) openDashboard();

@@ -105,9 +105,11 @@ const script = process.argv[3] === 'open' ? 'open.js' : 'supervisor.js';
 require(path.join(__dirname, 'versions', version, 'scripts', script)).main();
 `;
 
-function stopRunning(p, node) {
+const readVersion = (p, file = 'current.txt') => { try { return fs.readFileSync(path.join(p.root, file), 'utf8').trim(); } catch { return ''; } };
+
+/** Asks the copy of "version" to stop, and waits until it has. */
+function stopRunning(p, node, version = readVersion(p)) {
   try {
-    const version = fs.readFileSync(path.join(p.root, 'current.txt'), 'utf8').trim();
     execFileSync(node, [path.join(p.root, 'versions', version, 'scripts', 'supervisor.js'), path.join(p.data, 'config.json'), '--stop'], { timeout: 10000 });
   } catch { /* not installed or not running */ }
 }
@@ -144,8 +146,7 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
   // Once a signing key is installed, every update must be signed with it. The trusted copy sits
   // outside the version folders, so neither a keyless package nor Roll back can switch this off.
   const trusted = path.join(p.root, 'release-key.pub');
-  let installed = '';
-  try { installed = fs.readFileSync(path.join(p.root, 'current.txt'), 'utf8').trim(); } catch { /* first install */ }
+  const installed = readVersion(p); // empty on a first install
   const target = path.join(p.root, 'versions', version);
   const reinstall = path.resolve(source) === path.resolve(target);
   if (fs.existsSync(trusted) && !reinstall) {
@@ -155,7 +156,6 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
   if (installed && !reinstall && compareVersions(version, installed) < 0) throw new Error(`This is an older version (${version}) than the one installed (${installed}). To go back, use Roll back.`);
   const present = fs.existsSync(path.join(target, 'server.js'));
   if (present && !reinstall && manifest(source) !== manifest(target)) throw new Error('This has the same version number as the installed copy but different files. Ask Green Automations for a new version number.');
-  if (activate) stopRunning(p, node);
 
   if (!present) {
     // Built beside the final folder and renamed into place, so a half copy is never used.
@@ -171,9 +171,7 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
   }
   if (fs.existsSync(path.join(target, 'release-key.pub'))) fs.copyFileSync(path.join(target, 'release-key.pub'), trusted);
 
-  let previous = '';
-  try { previous = fs.readFileSync(path.join(p.root, 'current.txt'), 'utf8').trim(); } catch { /* first install */ }
-  if (previous && previous !== version) writeWhole(path.join(p.root, 'previous.txt'), previous);
+  if (installed && installed !== version) writeWhole(path.join(p.root, 'previous.txt'), installed);
   writeWhole(path.join(p.root, 'launch.js'), LAUNCHER);
   writeWhole(path.join(p.root, 'current.txt'), version);
 
@@ -196,20 +194,25 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
       warnings.push(`Could not create the icon or startup file "${path.basename(f.file)}". Tell Green Automations.`);
     }
   }
-  if (activate) warnings.push(startUp(platform, p, node, run, launch));
+  // Stopped only now: anything that restarts it from here on starts the new version.
+  if (activate) {
+    if (installed) stopRunning(p, node, installed);
+    warnings.push(startUp(platform, p, node, run, launch));
+  }
   return { root: p.root, config, version, port, warning: warnings.filter(Boolean).join('\n') };
 }
 
 function rollback({ home = os.homedir(), platform = process.platform, activate = true, node = process.execPath, run = runPowershell, launch = launchDirect } = {}) {
   const p = paths(home, platform);
-  let previous = '';
-  try { previous = fs.readFileSync(path.join(p.root, 'previous.txt'), 'utf8').trim(); } catch { /* none */ }
+  const previous = readVersion(p, 'previous.txt');
   if (!previous || !fs.existsSync(path.join(p.root, 'versions', previous, 'server.js'))) throw new Error('There is no earlier version to go back to.');
-  if (activate) stopRunning(p, node);
-  const current = fs.readFileSync(path.join(p.root, 'current.txt'), 'utf8').trim();
+  const current = readVersion(p);
   writeWhole(path.join(p.root, 'current.txt'), previous);
   writeWhole(path.join(p.root, 'previous.txt'), current);
-  if (activate) startUp(platform, p, node, run, launch);
+  if (activate) {
+    stopRunning(p, node, current);
+    startUp(platform, p, node, run, launch);
+  }
   return previous;
 }
 

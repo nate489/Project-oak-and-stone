@@ -250,3 +250,32 @@ test('badly formed notes cannot stall the dashboard', () => {
   }
   assert.deepStrictEqual({ ...parseNote('## Action Items\n- [ ] x [owner::   [[Amos]] ] [due:: 2027-01-01]\n').items[0].fields }, { owner: 'Amos', due: '2027-01-01' });
 });
+
+test('temporary files left by a power cut are cleared at the next save, and nothing else is', async () => {
+  const root = makeSampleVault(tmp());
+  const writer = createWriter({ root, dataDir: tmp(), allowSaves: true, quietMs: 0 });
+  const rel = 'Jobs/Active/Maple Ridge/Logs/qc.md';
+  const dir = path.dirname(path.join(root, rel));
+  fs.writeFileSync(path.join(root, rel), '## Action Items\n- [ ] thing\n');
+  const old = new Date(Date.now() - 3600000);
+  const make = (name, when) => { fs.writeFileSync(path.join(dir, name), 'x'); if (when) fs.utimesSync(path.join(dir, name), when, when); };
+  make('.oak-0123456789ab.tmp', old);
+  make('.oak-ba9876543210.tmp'); // fresh: could be a save in progress
+  make('.someone-else.tmp', old);
+  assert.strictEqual((await writer.setTask({ rel, line: 2, raw: '- [ ] thing', done: true })).status, 'saved');
+  assert.deepStrictEqual(fs.readdirSync(dir).filter((n) => n.endsWith('.tmp')).sort(), ['.oak-ba9876543210.tmp', '.someone-else.tmp']);
+});
+
+test('an update switches versions before stopping the old copy, so a timed restart cannot bring back the old one', { skip: process.platform === 'win32' }, () => {
+  const home = tmp();
+  const vault = makeSampleVault(tmp());
+  const quiet = { home, platform: 'win32', node: process.execPath, activate: false, run: () => '' };
+  const one = install({ ...quiet, source: APP, vaultPath: vault, employee: 'Amos' });
+  const seen = path.join(tmp(), 'seen');
+  const fakeNode = path.join(tmp(), 'node');
+  fs.writeFileSync(fakeNode, `#!/bin/sh\ncat '${path.join(one.root, 'current.txt')}' >> '${seen}'\necho " $1" >> '${seen}'\n`, { mode: 0o755 });
+  install({ ...quiet, activate: true, node: fakeNode, source: newer('9.0.0') });
+  const [version, script] = fs.readFileSync(seen, 'utf8').trim().split(' ');
+  assert.strictEqual(version, '9.0.0', 'current.txt when the old copy was told to stop');
+  assert.ok(script.includes(path.join('versions', one.version)), 'the old copy is stopped by its own code');
+});

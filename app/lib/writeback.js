@@ -14,6 +14,7 @@ const EMAIL_PATH = /^Jobs\/(Active|Pre-Construction)\/[^/]+\/Outreach\/[^/]+\.md
 const EMAIL_MOVES = { pending: ['sent', 'denied'], approved: ['sent', 'denied'], denied: ['pending'] };
 const KEEP_BACKUPS = 500;
 const WATCH_DAYS = 3;
+const OUR_TEMP = /^\.oak-[0-9a-f]{12}\.tmp$/;
 
 const MESSAGES = {
   saved: 'Saved on this computer. OneDrive will sync it.',
@@ -64,6 +65,15 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
     return copies.has(name) || [...copies.values()].some((c) => c.original === name);
   }
 
+  /** A power cut during a save can leave our temporary file behind, where OneDrive would sync it. */
+  async function clearLeftovers(dir) {
+    for (const name of (await fsp.readdir(dir)).filter((n) => OUR_TEMP.test(n))) {
+      const file = path.join(dir, name);
+      const st = await fsp.lstat(file).catch(() => null);
+      if (st && st.isFile() && Date.now() - st.mtimeMs > 600000) await fsp.rm(file, { force: true }).catch(() => {});
+    }
+  }
+
   function backup(rel, bytes) {
     fs.mkdirSync(backupDir, { recursive: true });
     const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${crypto.randomBytes(3).toString('hex')}`;
@@ -104,6 +114,7 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
       if (quietMs > 0 && !mine && Date.now() - st.mtimeMs < quietMs) return result('busy');
 
       backup(rel, original);
+      await clearLeftovers(path.dirname(abs));
       temp = path.join(path.dirname(abs), `.oak-${crypto.randomBytes(6).toString('hex')}.tmp`);
       const handle = await fsp.open(temp, 'wx', st.mode & 0o777);
       try { await handle.writeFile(change.text, 'utf8'); await handle.sync(); } finally { await handle.close(); }

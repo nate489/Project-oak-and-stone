@@ -55,3 +55,7 @@ Append below, preserving previous evidence and linking fix commits/PRs.
 - **OAK-016 | Medium | PROPOSED (static):** `lib/server.js:snapshot()` versions reverted warnings by count only. A different reverted entry with the same count and unchanged vault version will not trigger browser refresh. Include stable warning identities in version; test A→B with equal count.
 - **OAK-004 | Additional regression:** inject `rename` that successfully replaces the note then throws, and separately inject post-rename `stat`/read failure; verify on-disk bytes and truthful outcome, not merely HTTP status.
 - OAK-001–003 remain open; no app source changes since initial review. Full checkout execution and Windows/OneDrive acceptance not available this pass; no new test passes claimed.
+
+### GPT pass 3 — 2026-12-12 UTC | source `134b2f0d71d2d61d399f3c78e2e5cd63b33bd4ec`
+- **OAK-017 | Medium | REPRODUCED (isolated):** `lib/writeback.js:listBackups()` accepts JSON `null` into the index, then throws reading `b.id`; one malformed record blocks all valid restores. Node v22.16.0/Linux, `node` stdin, exact function with temporary synthetic index containing one valid entry and `null`: TypeError. Validate object, ID format and allowed relative path per record; skip invalid entries with warning. Regression: valid records remain restorable alongside null, arrays, malformed JSON and invalid IDs.
+- Full app and Windows/OneDrive tests not run. OAK-001–003 remain open in current writer source.

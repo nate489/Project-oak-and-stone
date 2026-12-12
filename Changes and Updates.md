@@ -63,3 +63,7 @@ Append below, preserving previous evidence and linking fix commits/PRs.
 ### GPT pass 4 — 2026-12-12 UTC | source `50221bd13cb837fe0faad17723d8fcd109a32253`
 - **OAK-018 | High | PROPOSED (static):** `lib/writeback.js:restore()` bypasses the save queue, conflict check and final comparison. A live dashboard/Obsidian edit between backup and rename can be silently overwritten; an existing conflict does not prevent restore. Require exclusive maintenance or stop dashboard, refuse unresolved conflicts, compare current bytes immediately before replacement and verify restored bytes. Regression: concurrent edit during restore must survive or restore must refuse; conflict copy must block restore. OAK-003 retention fix remains separate.
 - OAK-001–003 still present in current writer. Full checkout, runtime and Windows/OneDrive tests not executed this pass; no source changes.
+
+### GPT pass 5 — 2026-12-12 UTC | source `d92086b73e778e80b5b781794495b1c90e0a9a47`
+- **OAK-019 | Medium | PROPOSED (static):** `scripts/install.js:paths()` hardcodes home/AppData/Local, but `lib/config.js:defaultDataDir()` honors LOCALAPPDATA. `scripts/restore.js` uses the latter without the installed config path. On redirected profiles, Restore can report no backups or target a different vault. Use one shared path resolver or pass the installed config explicitly. Regression: synthetic redirected LOCALAPPDATA, install then restore; both must use the same config and backup directory.
+- Windows/runtime reproduction pending; no app code changed. Existing release gates remain open.

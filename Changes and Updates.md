@@ -49,3 +49,9 @@ Next focus: regression tests for OAK-001 through OAK-005, then browser and Windo
 
 ## Subsequent model review entries
 Append below, preserving previous evidence and linking fix commits/PRs.
+
+### GPT pass 2 — 2026-12-12 UTC | source `9acb6996cd60e195644679f2b6954b385e1c0fef`
+- **OAK-015 | Medium | PROPOSED (static):** `lib/writeback.js:reverted()` never checks the three-day cutoff; only `remember()` prunes expired entries. Old warnings can persist indefinitely or reappear after legitimate edits. Filter by valid timestamp/cutoff during reads; test an expired entry without any subsequent save.
+- **OAK-016 | Medium | PROPOSED (static):** `lib/server.js:snapshot()` versions reverted warnings by count only. A different reverted entry with the same count and unchanged vault version will not trigger browser refresh. Include stable warning identities in version; test A→B with equal count.
+- **OAK-004 | Additional regression:** inject `rename` that successfully replaces the note then throws, and separately inject post-rename `stat`/read failure; verify on-disk bytes and truthful outcome, not merely HTTP status.
+- OAK-001–003 remain open; no app source changes since initial review. Full checkout execution and Windows/OneDrive acceptance not available this pass; no new test passes claimed.

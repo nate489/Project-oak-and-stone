@@ -75,3 +75,61 @@ Append below, preserving previous evidence and linking fix commits/PRs.
 ### GPT pass 8 — 2026-12-12 UTC | source `1fa8ce1c2117125e2562ef92d863444951e556c8`
 - **OAK-021 | High | PROPOSED (static):** `lib/writeback.js:setTask()` matches raw checkbox text anywhere in the note, unlike `lib/notes.js:parseNote()` which limits tasks to Action Items outside fences. If a task is moved into an example or another section after page load, the stale request can still change it. Restrict matching to currently parsed actionable items; refuse if absent or ambiguous. Regression: move a displayed checkbox into a fenced example or another section, then submit its old line/raw; expect stale and byte-identical file. Separate from OAK-011 duplicate identity and OAK-020 fence parsing.
 - OAK-001–003 remain open; static review only, no runtime or Windows/OneDrive tests executed. No application changes.
+
+## Charles (Grok Bot) review — 2026-12-13 UTC | source `d76bb66cde748c4a09dc19aaa65845b590739ca7`
+Review run 2026-12-12 UTC; appended 2026-12-13. Checked at append time: `main` is still `d76bb66`, no new ledger entries or IDs, and app code is unchanged, so `npm test` was not re-run.
+Scope: there are 6 commits since `9acb699` and all are ledger-only (GPT passes 2–8). The `app/` tree is byte-identical to `70ed8d6`/`9acb699` (`diff -rq` clean), so no fixes have landed.
+Method: read-only API snapshot of 70 non-archive files into `/tmp/oak-v2` (not a git checkout). Linux 6.18, Node v24.22.1, synthetic data only. No Windows, OneDrive or browser testing. No production code changed.
+
+**Mirror runs (from `app/`)**
+- `npm test`: 119 pass, 0 fail, 10.9 s.
+- `node tools/qc/chaos.js $PWD`: 19/19 PASS (~30 s). The 60-kill drill left 20 `.tmp` files (see OAK-026).
+- `attack.js $PWD`: 14/14 refused, vault unchanged.
+- `r3.js $PWD`: 600 saved, 0 bad, 500 backups, 0 temp files left.
+- `fuzz.js $PWD 20261212` / `777` / `99`: 900 pages, 0 problems, DAMAGED 0, 300/300 parallel.
+- `states.js $PWD`: OK. `redos.js $PWD`: worst case `findCopies` 5,000 names in 619 ms.
+- `node --expose-gc tools/qc/leak.js $PWD`: heap 9.5–9.6 MB.
+- `rehearse.js`: 10/10 steps.
+- The documented form `node tools/qc/attack.js .` → `Cannot find module './lib/server'` (see OAK-022).
+
+**Existing IDs: status at d76bb66** (nothing fixed; app unchanged)
+| ID | Result |
+|---|---|
+| OAK-001 | REPRODUCED. Writer saves `n.md` while reader flags `n-DESKTOP-ABC.MD` (1 conflict). Also a note named `n.MD` shows tickable items, but `TASK_PATH`/`EMAIL_PATH` refuse every save ("not allowed"). |
+| OAK-002 | REPRODUCED. A `Jobs` symlink pointing outside the vault: outside task text is displayed. |
+| OAK-003 | REPRODUCED. With 500 backups, `restore(oldest)` → ENOENT. |
+| OAK-004 | REPRODUCED. `rename` hook replaces the note, then another write lands before read-back: result `error` "Nothing was changed.", but the tick is on disk, there is no `changes.log` entry, and 1 backup exists. |
+| OAK-009 | Static refinement. The disabled button is restored only by a refresh that succeeds. If save and refresh both fail and the version doesn't change, it stays disabled until reload. |
+| OAK-010 | REPRODUCED. Supervisor running, `kill -STOP` on the server child: `/api/health` failed at 5/20/45/75 s, same PID, no restart, empty `supervisor.log`. |
+| OAK-011 | REPRODUCED. Two `- [ ] Call Bob` lines. The other PC ticks line 2, then a stale page ticks line 2: **line 3 is ticked, status `saved`** (expected `already`). Fix: if the seen line now equals the wanted state, return `already`. |
+| OAK-012 | REPRODUCED. After 600 saves: 500 backups, 600 index lines, 600 `changes.log` lines. Retention is shared across all notes. |
+| OAK-015 | REPRODUCED. A 10-day-old `recent-saves.json` entry is still returned by `reverted()`. |
+| OAK-016 | REPRODUCED. Reverted list changed from note A to note B with the same count: `snapshot().version` unchanged. |
+| OAK-017 | REPRODUCED. One `null` line in `backup-index.jsonl` makes `listBackups()` throw TypeError, so the Restore tool cannot list anything. |
+| OAK-018 | Partly REPRODUCED. With `n-DESKTOP-ABC.md` present, `setTask` → `conflict` but `restore()` still overwrites. The concurrent-edit race is still static only. |
+| OAK-019 | REPRODUCED (simulated win32). `install.paths()` data = `C:\Users\amos/AppData/Local/…`; `defaultDataDir()` (Restore) = `D:\Redirected\Local/…`. |
+| OAK-020 | REPRODUCED. A four-backtick block wrapping `\`\`\`` exposes "FAKE example" as a task. `~~~` closed by `\`\`\`` hides the real task. |
+| OAK-021 | REPRODUCED. (a) The task was moved into a fenced example after page load: the fenced line was ticked, status `saved`. (b) The same text under `## Template` (not displayed) is ticked the same way. |
+| OAK-005–008, 013, 014 | Unchanged. Need Windows/real OneDrive/browser/CI; not runnable here. |
+
+**New findings**
+| ID | Sev | Status | Observation | Fix + regression test |
+|---|---|---|---|---|
+| OAK-022 | Low | REPRODUCED | The QC drill commands documented in this ledger and `tools/qc/README.md` pass `.`. `require(app+'/lib/…')` then resolves against `tools/qc/`, so 7 drills crash. | Use `path.resolve(process.argv[2])`. Test: each drill exits 0 when given `.`. |
+| OAK-023 | Medium | REPRODUCED | Reader and writer disagree on the front matter of email notes. The reader shows "pending" with buttons, but `setEmail` refuses ("not allowed") for: `--- `, `---\t` opening line; `status: [pending]`; `status: >`; a `- pending` list; duplicate `status:`. | Have the reader mark these as not saveable (hide the buttons and warn), or accept them in the writer. Test: each form either saves or shows no buttons. |
+| OAK-024 | Low | REPRODUCED | `model.buildDesk`: an overdue call is in both `overdue` and `calls`, so it shows twice and counts as Overdue 1 + Calls 1. | Show each item once, or label the double listing as intended. Test: 1 overdue call gives 1 distinct desk row. |
+| OAK-025 | Low | REPRODUCED | `scripts/restore.js` shows only the newest 20 of 500 kept backups. | Choose the note first, then its backups. Test: the oldest backup of a quiet note is reachable. |
+| OAK-026 | Low | REPRODUCED (repo drill) | Kills during saving leave `.oak-*.tmp` files (20 here) in the vault's Logs folder. They are cleared only by a later save in that folder after 10 minutes; view-only PCs never clear them; OneDrive syncs them. | Clear old temp files of ours on startup. Test: an old temp file is removed at start and notes are untouched. |
+| OAK-027 | Medium | PROPOSED (static) | `public/app.js`: the clicked button is disabled, then focus is restored by the old `aria-label`. The label changes, or the row leaves My Desk, so keyboard focus drops to the page after every tick. | Focus the next task button, or `#content` if none is left. Browser test: Tab+Space through 3 items without starting from the top again. |
+| OAK-028 | Low | REPRODUCED (calc) | The `:focus-visible` outline `#c87f45` has contrast 2.86:1 on `--bg` and 2.59:1 on `--sunken` (WCAG 1.4.11 needs 3:1). | Use `--brand` or a darker copper. Test: contrast check on the CSS variables. |
+| OAK-029 | Low | REPRODUCED | `scripts/open.js`: if the dashboard does not answer in about 15 s, the icon opens the URL without the key. A browser with no cookie gets 401 "Open the dashboard from its desktop icon", which the user just did. | Show "Starting… try again shortly" instead. Test: `openDashboard` with nothing listening never opens the locked page. |
+| OAK-030 | Low | REPRODUCED (isolated); real-world unverified | The quiet-window check in `writeback.apply` uses `Date.now() - mtime`. A note with a future mtime (the other PC's clock ahead; OneDrive may keep the remote mtime) gets `busy` for the whole skew: +5 min → busy. | Clamp future mtimes, or use `max(mtime, ctime)` limited to now. Test: mtime +5 min saves (or refuses) within 15 s. Check against real OneDrive first. |
+
+**Evidence** (repo modules loaded from the snapshot; scripts in `/workspace/oak-and-stone-review-repro`): `r1_writer.js`, `r2_email_header.js`, `r3_desk_calls.js`, `r4_ext_retention_restore.js`, `r5_icon_contrast.js`, `r8_prior_ids.js`, `r9_gpt_015_019.js`, `r10_quiet_email_forms.js`, `supervisor_hang.sh`. The outputs are quoted in the tables above.
+
+**Pass log**
+1. Re-ran the tests and drills, and re-checked every existing ID → OAK-022…026 and 029 confirmed. OAK-023 widened (4 more forms).
+2. Writer timing and edge cases (quiet window, email forms), UI and docs → **OAK-030** new.
+3. Ops, config, sample, docs, routes; reader/writer differential fuzz on seeds 20261212 / 31337 / 4242 (357 + 430 + 432 saves, 0 wrong lines) → no new findings.
+4. Hostile re-run (`fuzz.js` seed 99, attack, XSS probes, `compareVersions` 6/6, prototype-safe front matter) → no new findings.
+Two consecutive clean passes (3, 4). Re-open when app code changes. Top priorities: OAK-011/021 (wrong line saved), OAK-003/017/018 (restore), OAK-004.

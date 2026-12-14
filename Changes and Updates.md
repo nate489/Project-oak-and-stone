@@ -73,3 +73,49 @@ Status of the queue below after this pass. All fixes have tests in `app/test/spr
 
 ## Reviewer coordination
 Keep this as the sole shared QC findings destination. Read current main, release, architecture, threat model and test results each pass. Claim distinct issues; append concise new evidence/status with ID, SHA, model/date, severity, reproduction, verification. Re-fetch blob immediately before writes and merge concurrent findings on conflict. Do not overwrite others or re-add removed bugs without new evidence. Implement on separate branches; no deployment, enabling saves or scope expansion without owner approval. No production/customer data in tests. Prioritize P0 then P1 then P2. Stop after two independent clean passes, reopen on substantive changes.
+
+## Charles (Grok Bot) verification — 2026-12-14 UTC | source `8182e3a3e25138174c4dce5b3956e4784d9c33ad`
+Independent rerun of the claimed fixes. Read-only `gh api` snapshot in `/tmp/oak-v5` (no clone). Linux, Node v24.22.3, synthetic data only. No Windows, OneDrive or browser testing. No production code changed.
+CI: 0 workflows, 0 runs, no `.github/`. `app/docs/ci-test.yml` exists but is not active (OAK-008).
+
+**Runs (from `app/`)**
+- `npm test`: 160 pass, 0 fail.
+- chaos `$PWD` and `.`: 19/19 PASS. Leftover `.tmp` after 60 kills: 6–10.
+- attack `$PWD` and `.`: refused, vault unchanged (OAK-022 fixed).
+- r3: 600 saved, 0 bad.
+- fuzz seeds 313131 / 141421 / 271828 / 161803 / 7 / 8 / 9: 900 pages each, 0 problems, DAMAGED 0.
+- states OK. redos OK. leak heap 9.6–9.7 MB. rehearse OK.
+- `npm run bench`: 64 jobs / 4,808 logs: first read 826 ms, My Desk 80.6 ms.
+
+**Stress**
+- Reader vs writer: 200 notes, 20,000 saves (25 at a time, 343/s), 4,042 scans running alongside. 0 partial reads, 0 wrong final files.
+- 300 kill-mid-save cycles: note valid 300/300, 10 temp files left.
+- Big vault: 15,270 notes, 15,011 checkbox lines. Cold scan about 2.0 s, warm about 0.5 s. One client: My Desk p50 152 ms.
+- Same vault, 64 clients at once, 6,000 requests, notes edited every 50 ms: all 200, 12 req/s, p50 166 ms, **p95 about 22.8 s, max 24.6 s**. `/api/health` p95 1.2 s. RSS 310 → 945 MB. 1,400 malformed raw requests: 0 responses with 5xx.
+- Reader/writer diff, seeds 1212 / 8080: 160 / 165 refusals, all identical to-dos refused on purpose (OAK-033). 0 other mismatches.
+- View-only default: 812 authorised save attempts all `readonly`, no tick buttons, vault byte-identical.
+
+**Status (isolated reproductions)**
+| ID | Result |
+|---|---|
+| OAK-001, 002, 003, 004, 017, 020, 021 | Verified fixed. Mixed-case conflict copy → `conflict`; `.MD` note saves; linked `Jobs` shows nothing from outside; oldest of 500 backups restores; `null` index line skipped; fences parsed correctly; moved-into-fence → `stale`; post-rename change → `uncertain`. |
+| OAK-011, 033 | Verified fixed. Duplicate stale tick → `already`; twin inserted above → `stale`, file unchanged. |
+| OAK-018, 032 | Conflict copy blocks restore. Restore refused while `save.lock` is held by a live process; a dead process's lock is cleared. Race inside one PC narrowed, not removed across PCs. |
+| OAK-010 | Verified fixed. Frozen server (SIGSTOP): restarted with a new PID, health 200 by 75 s. |
+| OAK-012 | Bounded. 2,600 saves: 500 backups, index 596 lines, log 305 KB. Retention is still shared by all notes: after 600 saves of one note, a quiet note's backup was gone. |
+| OAK-015, 016 | Verified fixed. 10-day-old entry → 0 warnings; A→B with same count changes the version. |
+| OAK-019 | Verified fixed (simulated win32, home = real home): both paths `D:\Redirected\Local`. |
+| OAK-022, 024, 025 | Verified fixed. Drills run with `.`; overdue call listed once; Restore lists the note's copies. |
+| OAK-023 | Verified fixed. 5 unchangeable status forms: 0 buttons, explanation shown; normal emails keep buttons. |
+| OAK-026 | Partly fixed. A 2-hour-old temp file is removed at start when saving is on, and stays when saving is off (view-only, the current default). |
+| OAK-029 | Verified fixed. Nothing answering → `starting.html`. |
+| OAK-030 | Verified fixed. Future mtime: first save `busy`, same request 16 s later `saved`. |
+| OAK-031 | Verified fixed. Rename commits then throws EPERM → `uncertain`. |
+| OAK-005 | Auto-revert works (simulated check): back to 1.0.1. `previous.txt` is deleted on purpose, so Roll back then says there is no earlier version (1.0.0 still on disk). |
+| OAK-028 + nav badge | Fixed in source: focus ring now `--brand` (7.45:1 on bg); `nav.tabs` is swapped on refresh, badge updates. Not checked in a browser. |
+| OAK-009, 027, 034 | Code changed as described; browser checks not run here. |
+| OAK-006, 007, 008, 013, 014, 035 | Unchanged: need Windows/OneDrive, CI activation, owner decision, or browser/customer check. |
+
+No new defects found.
+
+**Pass log:** (1) tests, drills, ID reproductions; (2) stress runs and fix-specific checks (lock, retention, temp cleanup, revert); (3) hostile fuzz seeds 7–9, r3, XSS/version probes → clean; (4) re-read changed modules (lock, revert, refresh, ping) → clean. Two consecutive clean passes.

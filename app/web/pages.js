@@ -302,12 +302,41 @@ ${section('denied', 'Denied', all.filter((e) => e.status === 'denied'), card, 'N
 ${section('sent', 'Marked as sent', all.filter((e) => e.status === 'sent'), card, 'None.', { collapsed: true })}` });
 }
 
+function welcomePage(ctx, info) {
+  const sections = [
+    ['My Desk', 'See overdue tasks, upcoming deadlines, calls and emails waiting for review.', '/'],
+    ['Jobs', 'Explore job facts, budgets, contacts, important dates, actions and project records from the job list on My Desk.', '/'],
+    ['Calendar', 'View events recorded in the shared vault. Changes made only in Google Calendar do not appear here.', '/calendar'],
+    ['Meetings and logs', 'Find recorded meetings, notes, decisions and action items.', '/meetings'],
+    ['Emails', 'Review drafts and open them in Gmail. You decide what to send; the dashboard does not send email.', '/emails'],
+    ['Claude assistance', 'Copy a job question and open Claude. Paste and review it yourself. Vault access must be configured separately.', '/'],
+  ];
+  return layout(ctx, { title: 'Welcome', nav: 'settings', always: true, body: html`
+<div class="welcome">
+<section class="panel welcome-hero">
+<p class="welcome-eyebrow">BUILT FOR OAK &amp; STONE CONSTRUCTION</p>
+<h1>Your business. Connected.</h1>
+<p class="welcome-intro">One organized workspace for jobs, priorities and business knowledge, designed and developed by Green Automations to reduce administrative work.</p>
+<a class="btn primary" href="/" data-welcome-done>Get started</a>
+<p class="muted">Version ${info.version} · Green Automations</p>
+</section>
+<h2>Explore your workspace</h2>
+<div class="welcome-grid">${sections.map(([name, desc, href]) => html`<section class="panel"><h3><a href="${href}" data-welcome-done>${name}</a></h3><p>${desc}</p></section>`)}</div>
+<section class="panel"><h2>One shared source of knowledge</h2><p>Obsidian stores company notes. OneDrive synchronizes the vault between computers. The dashboard reads the local copy and refreshes as it changes. Your individual Claude accounts remain separate; authorized file access is configured with you.</p><p>Check OneDrive itself for synchronization status. The dashboard cannot guarantee that another computer has received a change.</p></section>
+<section class="panel"><h2>Designed to protect your work</h2><ul><li>The dashboard runs locally without a separate dashboard cloud service.</li><li>Access is restricted to the local service and its configured account.</li><li>Editing is limited to supported task and email status changes, with backups and conflict checks before permitted saves.</li><li>Saving is ${ctx.cfg.allowSaves ? 'enabled on this computer' : 'currently disabled (view only)'}.</li><li>Settings and backups are stored separately from program versions.</li></ul><p>Simultaneous edits on different computers can still conflict. If a warning appears, check Settings and contact Green Automations before resolving it.</p></section>
+<section class="panel"><h2>Everyday operation</h2><p>Use the desktop shortcut to open the dashboard. Green Automations provides approved updates and recovery tools. If the dashboard cannot find your vault, check OneDrive sign-in and local file availability.</p><p>Visit <a href="/settings">Settings and health</a> to check the vault, installed version and warnings.</p></section>
+<section class="panel"><h2>Built and supported by Green Automations</h2><p>Custom software. Intelligent automation. Practical solutions.</p><p>Use <a href="/feedback?from=welcome">Feedback</a> to send a suggestion or report a problem. You review and send the message yourself.</p><p><a href="https://greenautomationsar.com" target="_blank" rel="noopener noreferrer">greenautomationsar.com</a></p></section>
+<a class="btn primary" href="/" data-welcome-done>Go to My Desk</a>
+</div>` });
+}
+
 function settingsPage(ctx, info) {
   const { cfg, snap } = ctx;
   const row = (k, v) => html`<dt>${k}</dt><dd>${v}</dd>`;
   const when = (t) => new Intl.DateTimeFormat('en-US', { timeZone: cfg.timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(t));
   return layout(ctx, { title: 'Settings', nav: 'settings', always: true, body: html`
 <h1>Settings and health</h1>
+<p><a href="/welcome">About &amp; Quick Start</a></p>
 <section class="panel"><dl>
 ${row('This computer is used by', cfg.employee || 'Not set')}${row('Vault folder', cfg.vaultPath || 'Not set')}
 ${row('Vault', snap.available ? 'Found and readable' : 'Not found')}${row('Last read', when(snap.scannedAt))}
@@ -323,7 +352,7 @@ ${snap.conflicts.length ? html`<section class="panel"><h2>Conflicting copies</h2
 
 const missingVaultPage = (ctx) => layout(ctx, { title: 'Vault not found', nav: '', body: '' });
 
-const PAGE_NAMES = { desk: 'My Desk', calendar: 'Calendar', meetings: 'Meetings', emails: 'Emails', job: 'A job page', settings: 'Settings' };
+const PAGE_NAMES = { welcome: 'Welcome', desk: 'My Desk', calendar: 'Calendar', meetings: 'Meetings', emails: 'Emails', job: 'A job page', settings: 'Settings' };
 
 function feedbackPage(ctx, version, from) {
   const { cfg } = ctx;
@@ -336,4 +365,4 @@ function feedbackPage(ctx, version, from) {
 <p class="muted">This opens Gmail with your message to Green Automations. Check it and press Send. Nothing from the vault is added.</p></section>` });
 }
 
-module.exports = { missingVaultPage, feedbackPage, deskPage, calendarPage, meetingsPage, notePage, jobPage, emailsPage, settingsPage, url };
+module.exports = { welcomePage, missingVaultPage, feedbackPage, deskPage, calendarPage, meetingsPage, notePage, jobPage, emailsPage, settingsPage, url };

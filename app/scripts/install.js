@@ -7,6 +7,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const readline = require('readline');
+const crypto = require('crypto');
+const { accessKey } = require('../lib/server');
 const { execFileSync, spawn } = require('child_process');
 const { loadConfig, DEFAULTS } = require('../lib/config');
 const { verify, manifest, FILES } = require('./release');
@@ -285,11 +287,18 @@ async function askSettings() {
 }
 
 /** Confirms our own dashboard answers, not another program using the same port. */
-async function answering(port, version, tries = 20) {
+async function answering(port, version, tries = 20, configFile) {
+  // Installer checks must authenticate the service before accepting its version.
+  const cfg = configFile && loadConfig(configFile);
+  const key = cfg && cfg.requireKey ? accessKey(cfg.dataDir) : null;
   for (let i = 0; i < tries; i++) {
     try {
-      const h = await (await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) })).json();
-      if (h.app === 'oak-stone-dashboard' && h.version === version) return true;
+      const nonce = crypto.randomBytes(16).toString('hex');
+      const res = await fetch(`http://127.0.0.1:${port}/api/health?nonce=${nonce}`, { signal: AbortSignal.timeout(2000), redirect: 'error' });
+      if (!res.ok) throw new Error('health request failed');
+      const h = await res.json();
+      const proof = key && crypto.createHmac('sha256', key).update(nonce).digest('hex');
+      if (h.app === 'oak-stone-dashboard' && h.version === version && (!key || h.proof === proof)) return true;
     } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -329,10 +338,10 @@ async function main() {
 
 /** Confirms our dashboard answers, says so, and opens the page. */
 async function finish(done, { check = answering, open = (config) => require('./open').openDashboard({ configFile: config }), say = console.log } = {}) {
-  if (!(await check(done.port, done.version))) {
+  if (!(await check(done.port, done.version, 20, done.config))) {
     if (done.previous) {
       done.revert();
-      const back = await check(done.port, done.previous);
+      const back = await check(done.port, done.previous, 20, done.config);
       throw new Error(`The update did not start. ${back ? `Version ${done.previous} is running again.` : `Version ${done.previous} was put back but is not answering either.`} Tell Green Automations; see logs/dashboard.log in ${path.dirname(done.config)}.`);
     }
     throw new Error(`Installed, but the dashboard is not answering on port ${done.port}. Another program may be using it. See logs/dashboard.log in ${path.dirname(done.config)}.`);

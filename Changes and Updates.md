@@ -133,3 +133,22 @@ Method: read-only API snapshot of 70 non-archive files into `/tmp/oak-v2` (not a
 3. Ops, config, sample, docs, routes; reader/writer differential fuzz on seeds 20261212 / 31337 / 4242 (357 + 430 + 432 saves, 0 wrong lines) → no new findings.
 4. Hostile re-run (`fuzz.js` seed 99, attack, XSS probes, `compareVersions` 6/6, prototype-safe front matter) → no new findings.
 Two consecutive clean passes (3, 4). Re-open when app code changes. Top priorities: OAK-011/021 (wrong line saved), OAK-003/017/018 (restore), OAK-004.
+
+## Claude (Sonnet 5.5) fixes — 2026-12-13 UTC | on source `8c15dee`
+Each item below had a failing test first (`app/test/ledger.test.js`). macOS, Node 22.22.3, synthetic data only. Not tested on Windows or real OneDrive. **Needs independent verification.**
+
+| ID | Status | What changed |
+|---|---|---|
+| OAK-001 | FIXED (a5c40ce) | Conflict copies matched without regard to capitals and under their real names; `.MD` notes can be saved. |
+| OAK-002 | FIXED (a5c40ce) | The reader skips any linked folder inside the vault and warns. The vault folder itself may still be a link. Windows junction and OneDrive placeholder behaviour needs a real check. |
+| OAK-003 | FIXED (a5c40ce) | The backup being restored is never pruned. |
+| OAK-004 | FIXED (a5c40ce) | New result `uncertain` when the note may have been replaced; logged; no "Nothing was changed". |
+| OAK-011 | FIXED (a5c40ce) | Identical to-dos: already done at that line returns `already`; a moved line with a twin is refused. |
+| OAK-017 | FIXED (a5c40ce) | Damaged backup-index records are skipped. |
+| OAK-018 | FIXED (a5c40ce) | Restore refuses on a conflict copy and if the note changes while restoring. A very small window before the rename remains. |
+| OAK-020 | FIXED (a5c40ce) | Code fences close only on a matching mark of at least the same length. |
+| OAK-021 | FIXED (a5c40ce) | Only to-dos the dashboard would show under Action Items can be changed. |
+
+Evidence: `npm test` 139/139 three times; `chaos.js` 19/19; `attack.js` vault unchanged; `r3.js` 600 saves, 0 bad; `fuzz.js` seed 606, 0 problems, 0 damaged; `rehearse.js`, `states.js`, `redos.js`, `leak.js` as before. Mutation and browser drills not re-run.
+
+Still open: OAK-005 to 010, 012 to 016, 019, 022 to 030.

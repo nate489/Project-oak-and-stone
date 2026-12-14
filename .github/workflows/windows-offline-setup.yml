@@ -1,0 +1,51 @@
+name: Windows offline setup
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-bundled-setup]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build customer package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Invoke-RestMethod 'https://nodejs.org/dist/index.json' | Where-Object { $_.version -match '^v22\.\d+\.\d+$' -and $_.lts -and $_.files -contains 'win-x64-zip' } | Select-Object -First 1
+          if (-not $release) { throw 'No supported Node 22 x64 LTS release found' }
+          $version = $release.version
+          $name = "node-$version-win-x64.zip"
+          $base = "https://nodejs.org/dist/$version"
+          $download = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest "$base/$name" -OutFile $download
+          $lines = (Invoke-WebRequest "$base/SHASUMS256.txt").Content -split "\r?\n"
+          $line = @($lines | Where-Object { $_ -match ('^[a-f0-9]{64}\s+' + [regex]::Escape($name) + '$') })
+          if ($line.Count -ne 1 -or (Get-FileHash $download -Algorithm SHA256).Hash -ne ($line[0] -split '\s+')[0]) { throw 'Node archive checksum mismatch' }
+          $expanded = Join-Path $env:RUNNER_TEMP 'oak-node'
+          Expand-Archive $download $expanded
+          $nodeDir = Join-Path $expanded "node-$version-win-x64"
+          $node = Join-Path $nodeDir 'node.exe'
+          if ((Get-AuthenticodeSignature $node).Status -ne 'Valid') { throw 'Node executable signature is not valid' }
+          & $node --version
+          Push-Location app
+          try { & $node --test --test-timeout=60000; if ($LASTEXITCODE -ne 0) { throw 'Dashboard tests failed' } } finally { Pop-Location }
+          $stage = Join-Path $env:RUNNER_TEMP 'Oak-Stone-Windows'
+          $payload = Join-Path $stage 'payload'
+          New-Item -ItemType Directory -Path $payload -Force | Out-Null
+          foreach ($item in @('server.js','package.json','lib','web','public','scripts','installers','release-key.pub','release.manifest','release.sig')) {
+            if (Test-Path "app/$item") { Copy-Item "app/$item" $payload -Recurse }
+          }
+          $runtime = Join-Path $payload 'runtime'
+          New-Item -ItemType Directory -Path $runtime | Out-Null
+          Copy-Item $node,$(Join-Path $nodeDir 'LICENSE') $runtime
+          Set-Content -Path (Join-Path $runtime 'version.txt') -Value $version -Encoding ascii
+          Copy-Item 'app/windows-setup.cmd' (Join-Path $stage 'Install Oak and Stone.cmd')
+          Compress-Archive -Path "$stage/*" -DestinationPath "$env:GITHUB_WORKSPACE/Oak-Stone-Windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Oak-Stone-Windows-x64
+          path: Oak-Stone-Windows-x64.zip
+          if-no-files-found: error

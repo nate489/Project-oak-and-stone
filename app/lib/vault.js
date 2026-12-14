@@ -24,8 +24,25 @@ function createVault(root, { computerNames = [] } = {}) {
     const signature = [];
     const warn = (rel, message) => snap.warnings.push({ rel, message });
 
+    const linked = new Set();
+    /** True if this folder, or one above it inside the vault, is a link or junction. */
+    async function throughLink(rel) {
+      let at = '';
+      for (const part of rel.split('/')) {
+        at = at ? `${at}/${part}` : part;
+        const st = await fsp.lstat(path.join(root, at)).catch(() => null);
+        if (!st) return false;
+        if (st.isSymbolicLink()) {
+          if (!linked.has(at)) { linked.add(at); warn(at, 'Skipped a link: only real folders inside the vault are read.'); }
+          return true;
+        }
+      }
+      return false;
+    }
+
     async function list(rel) {
       try {
+        if (await throughLink(rel)) return [];
         const entries = await fsp.readdir(path.join(root, rel), { withFileTypes: true });
         const out = [];
         for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {

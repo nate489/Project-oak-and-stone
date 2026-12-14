@@ -1,7 +1,7 @@
 # Test results — 2026-12-11
 
 **Environment:** one Mac (Apple M4, Node 22.22.3), synthetic vault only.
-**Automated:** `npm test` → 119 passed, 0 failed (12 runs in a row).
+**Automated:** `npm test` → 139 passed, 0 failed (2026-12-13, after the review-log fixes; see `Changes and Updates.md`).
 **Not tested at all:** Windows, real OneDrive, two computers, real autostart, the interactive
 installer window and prompts, a long (multi-day) run, screen readers, other browsers than the
 built-in Chromium one.

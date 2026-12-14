@@ -7,17 +7,19 @@ const KNOWN = /^( \([^)]*conflict[^)]*\)|-(?:DESKTOP|LAPTOP)-[A-Za-z0-9]+(?:-\d+
 
 /** names: the .md files of one folder. Returns Map(copyName -> {original, sure}). */
 function findCopies(names, computerNames = []) {
-  const stems = names.map((n) => n.slice(0, -3));
+  // Compared without regard to capitals; reported under the names the files really have.
+  const real = new Map(names.map((n) => [n.slice(0, -3).toLowerCase(), n]));
+  const stems = [...real.keys()];
   const mine = computerNames.map((c) => c.replace(/\.local$/i, '').toLowerCase()).filter(Boolean);
   const copies = new Map();
   for (const stem of stems) {
     for (const original of stems) {
       if (stem.length <= original.length || !stem.startsWith(original)) continue;
       const suffix = stem.slice(original.length);
-      const sure = KNOWN.test(suffix) || mine.includes(suffix.slice(1).toLowerCase());
+      const sure = KNOWN.test(suffix) || mine.includes(suffix.slice(1));
       if (!sure && !/^-\S/.test(suffix)) continue;
-      const found = copies.get(`${stem}.md`);
-      if (!found || (sure && !found.sure)) copies.set(`${stem}.md`, { original: `${original}.md`, sure });
+      const found = copies.get(real.get(stem));
+      if (!found || (sure && !found.sure)) copies.set(real.get(stem), { original: real.get(original), sure });
     }
   }
   return copies;

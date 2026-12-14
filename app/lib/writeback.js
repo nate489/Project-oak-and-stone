@@ -6,11 +6,12 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
-const { CHECKBOX } = require('./notes');
+const { CHECKBOX, parseNote } = require('./notes');
 const { findCopies } = require('./conflicts');
 
-const TASK_PATH = /^Jobs\/(Active|Pre-Construction)\/[^/]+\/Logs\/[^/]+\.md$/;
-const EMAIL_PATH = /^Jobs\/(Active|Pre-Construction)\/[^/]+\/Outreach\/[^/]+\.md$/;
+const TASK_PATH = /^Jobs\/(Active|Pre-Construction)\/[^/]+\/Logs\/[^/]+\.[mM][dD]$/;
+const EMAIL_PATH = /^Jobs\/(Active|Pre-Construction)\/[^/]+\/Outreach\/[^/]+\.[mM][dD]$/;
+const BACKUP_ID = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z_[0-9a-z]{6}$/;
 const EMAIL_MOVES = { pending: ['sent', 'denied'], approved: ['sent', 'denied'], denied: ['pending'] };
 const KEEP_BACKUPS = 500;
 const WATCH_DAYS = 3;
@@ -26,11 +27,12 @@ const MESSAGES = {
   denied: 'Not saved: that change is not allowed.',
   missing: 'Not saved: the note has been moved or removed.',
   error: 'Not saved: the file could not be written safely. Nothing was changed.',
+  uncertain: 'The note may have been changed, but it could not be checked. Open the note and check it. The earlier copy is in the backups.',
 };
 const result = (status, extra) => ({ ok: status === 'saved' || status === 'already', status, message: MESSAGES[status], ...extra });
 const inside = (parent, child) => { const r = path.relative(parent, child); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 
-function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, computer = '', computerNames = [], rename = fsp.rename, beforeReplace = null }) {
+function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, computer = '', computerNames = [], rename = fsp.rename, beforeReplace = null, beforeRestore = null }) {
   const resolved = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
   if (inside(resolved(root), resolved(dataDir)) || inside(path.resolve(root), path.resolve(dataDir))) {
     throw new Error('The data folder (backups and logs) must be outside the vault.');
@@ -61,7 +63,7 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
 
   async function hasConflictCopy(abs) {
     const name = path.basename(abs);
-    const copies = findCopies((await fsp.readdir(path.dirname(abs))).filter((n) => n.endsWith('.md')), computerNames);
+    const copies = findCopies((await fsp.readdir(path.dirname(abs))).filter((n) => /\.md$/i.test(n)), computerNames);
     return copies.has(name) || [...copies.values()].some((c) => c.original === name);
   }
 
@@ -74,13 +76,14 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
     }
   }
 
-  function backup(rel, bytes) {
+  function backup(rel, bytes, keep = '') {
     fs.mkdirSync(backupDir, { recursive: true });
     const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${crypto.randomBytes(3).toString('hex')}`;
     fs.writeFileSync(path.join(backupDir, `${id}.md`), bytes, { flag: 'wx' });
     fs.appendFileSync(path.join(dataDir, 'backup-index.jsonl'), JSON.stringify({ id, rel }) + '\n');
     const files = fs.readdirSync(backupDir).sort();
-    for (const old of files.slice(0, Math.max(0, files.length - KEEP_BACKUPS))) fs.rmSync(path.join(backupDir, old), { force: true });
+    const prunable = files.filter((f) => f !== `${keep}.md`);
+    for (const old of prunable.slice(0, Math.max(0, files.length - KEEP_BACKUPS))) fs.rmSync(path.join(backupDir, old), { force: true });
   }
 
   function readState() {
@@ -103,6 +106,14 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
     if (where.status) return result(where.status);
     const { abs, st } = where;
     let temp = null;
+    let replacing = null; // set once the note may have been replaced
+    /** The save happened or may have: record it, and do not claim nothing changed. */
+    const uncertain = (change) => {
+      try {
+        fs.appendFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), computer, action, rel, uncertain: true, ...change.log }) + '\n');
+      } catch { /* the backup is still there */ }
+      return result('uncertain');
+    };
     try {
       if (await hasConflictCopy(abs)) return result('conflict');
       const original = await fsp.readFile(abs);
@@ -120,6 +131,7 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
       try { await handle.writeFile(change.text, 'utf8'); await handle.sync(); } finally { await handle.close(); }
       if (beforeReplace) await beforeReplace();
       if (!(await fsp.readFile(abs)).equals(original)) return result('stale');
+      replacing = { change, original };
       for (let attempt = 0; ; attempt++) {
         try { await rename(temp, abs); break; } catch (err) {
           // Windows refuses while OneDrive or Obsidian holds the file open.
@@ -132,13 +144,17 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
       temp = null;
       const after = await fsp.stat(abs);
       ours.set(rel, `${after.mtimeMs}:${after.size}`);
-      if ((await fsp.readFile(abs, 'utf8')) !== change.text) return result('error');
+      if ((await fsp.readFile(abs, 'utf8')) !== change.text) return uncertain(change);
       try {
         fs.appendFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), computer, action, rel, ...change.log }) + '\n');
         remember({ at: Date.now(), rel, key: change.key, before: change.before, after: change.after });
       } catch { /* the note is saved and backed up; a logging problem must not claim otherwise */ }
       return result('saved', change.extra);
     } catch (err) {
+      if (replacing) {
+        const now = await fsp.readFile(abs).catch(() => null);
+        if (!now || !now.equals(replacing.original)) return uncertain(replacing.change);
+      }
       return result(err.code === 'ENOENT' ? 'missing' : 'error');
     } finally {
       if (temp) await fsp.rm(temp, { force: true }).catch(() => {});
@@ -154,18 +170,24 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
       const wanted = raw.replace(CHECKBOX, `$1${done ? 'x' : ' '}$3$4`);
       return apply(rel, TASK_PATH, (text) => {
         const parts = text.split(/(\r\n|\n|\r)/); // even indexes are lines, odd are their endings
-        const clean = (i) => (i === 0 ? parts[i].replace(/^﻿/, '') : parts[i]);
-        const matches = (value) => parts.map((_, i) => i).filter((i) => i % 2 === 0 && clean(i) === value);
-        const at = (line - 1) * 2;
-        let index = clean(at) !== undefined && parts[at] !== undefined && clean(at) === raw ? at : null;
-        if (index === null) { const found = matches(raw); if (found.length === 1) index = found[0]; }
-        if (index === null) {
-          const already = parts[at] !== undefined && clean(at) === wanted;
-          return { status: already || (matches(wanted).length === 1 && matches(raw).length === 0) ? 'already' : 'stale', extra: { raw: wanted } };
+        // Only lines the dashboard would show as to-dos can be changed: not examples or other sections.
+        const items = parseNote(text).items;
+        const found = (value) => items.filter((i) => i.raw === value);
+        const here = items.find((i) => i.line === line);
+        if (here && raw === wanted && here.raw === raw) return { status: 'already', extra: { raw } };
+        let item = here && here.raw === raw ? here : null;
+        if (!item) {
+          // The line moved, or someone else already did it. With identical twins, refuse rather than guess.
+          if (here && here.raw === wanted) return { status: 'already', extra: { raw: wanted } };
+          const same = found(raw).length;
+          const done = found(wanted).length;
+          if (same === 1 && done === 0) [item] = found(raw);
+          else return { status: same === 0 && done === 1 ? 'already' : 'stale', extra: { raw: wanted } };
         }
         if (raw === wanted) return { status: 'already', extra: { raw } };
-        parts[index] = (parts[index].startsWith('﻿') ? '﻿' : '') + wanted;
-        return { text: parts.join(''), extra: { raw: wanted }, log: { line: index / 2 + 1, done }, key: `task:${raw.replace(CHECKBOX, '$4')}`, before: raw, after: wanted };
+        const index = (item.line - 1) * 2;
+        parts[index] = (parts[index].startsWith('\uFEFF') ? '\uFEFF' : '') + wanted;
+        return { text: parts.join(''), extra: { raw: wanted }, log: { line: item.line, done }, key: `task:${raw.replace(CHECKBOX, '$4')}`, before: raw, after: wanted };
       }, 'task');
     });
   }
@@ -209,10 +231,14 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
   }
 
   function listBackups() {
-    let index = [];
     let lines = [];
     try { lines = fs.readFileSync(path.join(dataDir, 'backup-index.jsonl'), 'utf8').split('\n'); } catch { /* none yet */ }
-    for (const l of lines) { try { index.push(JSON.parse(l)); } catch { /* a line cut short by a crash */ } }
+    const index = [];
+    for (const l of lines) {
+      let b;
+      try { b = JSON.parse(l); } catch { continue; } // a line cut short by a crash
+      if (b && typeof b.id === 'string' && BACKUP_ID.test(b.id) && typeof b.rel === 'string') index.push(b);
+    }
     return index.filter((b) => fs.existsSync(path.join(backupDir, `${b.id}.md`))).reverse();
   }
 
@@ -221,15 +247,28 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
     const entry = listBackups().find((b) => b.id === id);
     if (!entry || !(TASK_PATH.test(entry.rel) || EMAIL_PATH.test(entry.rel)) || entry.rel.split('/').includes('..')) throw new Error('No such backup.');
     const abs = path.join(fs.realpathSync(root), entry.rel);
-    if (fs.realpathSync(path.dirname(abs)).normalize() !== path.dirname(abs).normalize()) throw new Error('The target is not a normal folder.');
+    const dir = path.dirname(abs);
+    if (fs.realpathSync(dir).normalize() !== dir.normalize()) throw new Error('The target is not a normal folder.');
+    const copies = findCopies(fs.readdirSync(dir).filter((n) => /\.md$/i.test(n)), computerNames);
+    const name = path.basename(abs);
+    if (copies.has(name) || [...copies.values()].some((c) => c.original === name)) {
+      throw new Error('There is a conflicting copy of this note. Open the vault and keep the correct one first.');
+    }
+    let current = null;
     if (fs.existsSync(abs)) {
       if (!fs.lstatSync(abs).isFile()) throw new Error('The target is not a normal file.');
-      backup(entry.rel, fs.readFileSync(abs));
+      current = fs.readFileSync(abs);
+      backup(entry.rel, current, id);
     }
-    const temp = path.join(path.dirname(abs), `.oak-${crypto.randomBytes(6).toString('hex')}.tmp`);
+    const temp = path.join(dir, `.oak-${crypto.randomBytes(6).toString('hex')}.tmp`);
     try {
-      fs.copyFileSync(path.join(backupDir, `${id}.md`), temp);
+      fs.copyFileSync(path.join(backupDir, `${id}.md`), temp, fs.constants.COPYFILE_EXCL);
+      const chosen = fs.readFileSync(temp);
+      if (beforeRestore) beforeRestore();
+      const now = fs.existsSync(abs) ? fs.readFileSync(abs) : null;
+      if (current ? !now || !now.equals(current) : now) throw new Error('Not restored: the note changed just now. Close it and try again.');
       fs.renameSync(temp, abs);
+      if (!fs.readFileSync(abs).equals(chosen)) throw new Error('The note could not be checked after restoring. Open it and check it.');
     } finally {
       fs.rmSync(temp, { force: true });
     }

@@ -19,7 +19,7 @@ function parseNote(text) {
   const items = [];
   let title = '';
   let section = null;
-  let fence = false;
+  let fence = null; // the opening run of ``` or ~~~ while inside a code block
   let current = null;
   let unread = 0;
 
@@ -36,7 +36,11 @@ function parseNote(text) {
 
   for (let i = bodyStart; i < lines.length; i++) {
     const line = lines[i];
-    if (/^\s*(```|~~~)/.test(line)) { finish(); fence = !fence; if (section) section.lines.push(line); continue; }
+    // A block closes only on the same mark, at least as long, with nothing after it.
+    const mark = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (mark && (fence ? mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim() : !(mark[1][0] === '`' && mark[2].includes('`')))) {
+      finish(); fence = fence ? null : mark[1]; if (section) section.lines.push(line); continue;
+    }
     if (!fence) {
       const h2 = /^##\s+(.*)$/.exec(line);
       if (h2) { finish(); section = { title: h2[1].trim(), lines: [] }; sections.push(section); continue; }

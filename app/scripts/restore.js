@@ -6,7 +6,7 @@ const { createWriter } = require('../lib/writeback');
 
 const cfg = loadConfig(process.env.OAKSTONE_CONFIG);
 // Without a vault folder there is nowhere safe to put a copy back.
-const writer = cfg.vaultPath ? createWriter({ root: cfg.vaultPath, dataDir: cfg.dataDir }) : null;
+const writer = cfg.vaultPath ? createWriter({ root: cfg.vaultPath, dataDir: cfg.dataDir, computerNames: cfg.computerNames }) : null;
 const list = writer ? writer.listBackups().slice(0, 20) : [];
 
 if (!writer) {

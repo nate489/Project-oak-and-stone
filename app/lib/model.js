@@ -29,7 +29,7 @@ function items(snap, cfg) {
         rel: log.rel, line: it.line, raw: it.raw, done: it.done, text: it.text || '(no description)',
         owner: displayName(it.fields.owner, cfg), due, badDue: !due && it.fields.due ? it.fields.due : '',
         call: (it.fields.kind || '').toLowerCase() === 'call', contact: it.fields.contact || '', phone: it.fields.phone || '',
-        job: log.job, stage: log.stage, logTitle: log.title, locked: log.conflicted || log.stage === 'finished',
+        job: log.job, stage: log.stage, logTitle: log.title, locked: log.conflicted || log.stage === 'finished',  twin: it.twin,
       });
     }
   }
@@ -85,7 +85,7 @@ function buildDesk(snap, cfg, f, today) {
   return {
     overdue: open.filter((i) => i.due && i.due < today),
     week: open.filter((i) => !i.call && i.due >= today && i.due && i.due <= weekEnd),
-    calls: open.filter((i) => i.call),
+    calls: open.filter((i) => i.call && !(i.due && i.due < today)), // an overdue call is under Overdue
     later: open.filter((i) => !i.call && (!i.due || i.due > weekEnd)),
     emails: emailsFor(snap, cfg, f).filter((e) => (e.status === 'pending' || e.status === 'approved') && live(e)),
     events: events(snap, cfg, f).filter((e) => (e.endDate || e.date) >= today && live(e)).slice(0, 15),

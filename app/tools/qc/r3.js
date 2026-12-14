@@ -1,5 +1,5 @@
 const fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), net = require('net');
-const A = process.argv[2];
+const A = require('path').resolve(process.argv[2] || '.');
 const { createApp } = require(A + '/lib/server');
 const { loadConfig } = require(A + '/lib/config');
 const { makeSampleVault } = require(A + '/sample/make-sample-vault');

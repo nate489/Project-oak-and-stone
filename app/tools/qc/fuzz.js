@@ -1,5 +1,5 @@
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
-const app = process.argv[2]; let seed = Number(process.argv[3] || 1);
+const app = require('path').resolve(process.argv[2] || '.'); let seed = Number(process.argv[3] || 1);
 const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
 const pick = (a) => a[rnd(a.length)];
 const { createApp } = require(app + '/lib/server');

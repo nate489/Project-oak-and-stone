@@ -4,6 +4,30 @@ Owner-directed cleanup, 2026-12-13 (GPT-6.2). Reviewed main: `b3be6090847c390a7b
 
 Nine implemented fixes (OAK-001/002/003/004/011/017/018/020/021) are removed from the active bug list; full evidence is preserved in [the previous ledger](https://github.com/nate489/Project-oak-and-stone/blob/b3be6090847c390a7b6435f27eea6398c3259cd0/Changes%20and%20Updates.md). Keep their regression tests. Claude reported 139/139 tests, 19/19 chaos scenarios, 600 saves with zero bad outcomes on the preceding backend build. Independent rerun and Windows/OneDrive acceptance remain pending. OAK-028 contrast and the stale navigation counter are addressed in current UI source; verify in browser rather than reimplement.
 
+## Fix pass — Claude (Sonnet 5.5), 2026-12-13, branch from `c8466a3`
+
+Status of the queue below after this pass. All fixes have tests in `app/test/sprint.test.js` (21, each seen failing first, except the OAK-027 test added afterwards). **Not independently verified; nothing tested on Windows or OneDrive.**
+
+| ID | Status | What changed / what is still left |
+|---|---|---|
+| OAK-031 | FIXED | A rename error is checked against the file before retrying or reporting; a lost connection now says the save is unconfirmed. |
+| OAK-032 | FIXED (this PC) | Saves and Restore share a lock file. Obsidian and OneDrive can still write at any moment: unchanged residual risk. |
+| OAK-033 | FIXED | Identical to-dos have no tick box and are refused; Undo uses the line that was saved. |
+| OAK-005 | FIXED (simulated) | A new version that does not answer is replaced by the previous one and checked. An installer killed part-way is not covered. Needs real Windows. |
+| OAK-010 | FIXED | The watchdog pings the dashboard and restarts it after three missed answers (frozen-process test on Mac). |
+| OAK-009, 027, 034 | FIXED | Buttons re-enable, a failed refresh says so, keyboard focus moves to the next button, unchanged page parts are not replaced. |
+| OAK-012, 015, 016, 026 | FIXED | Backup list and change log bounded; old warnings expire; warnings versioned by identity; our hour-old temporary files cleared at start when saving is on. |
+| OAK-019 | FIXED (simulated) | Installer and Restore both follow LOCALAPPDATA. |
+| OAK-023, 024, 025 | FIXED | Uneditable email status shows no button and says why; overdue calls listed once; Restore picks a note, then any of its copies. |
+| OAK-029 | FIXED | If nothing answers, the icon shows "still starting". If another program holds the port it still opens the plain address (never the key). |
+| OAK-030 | FIXED | A future file time is timed from when this computer first saw it. |
+| OAK-022 | FIXED | Drill scripts accept `.`. |
+| OAK-013 | DOCUMENTED | Threat model now says no signing key exists. Owner decides whether to sign. |
+| OAK-008 | WRITTEN, NOT ON | `app/docs/ci-test.yml` (Windows and Mac). The GitHub login used to push may not add workflows; copy it to `.github/workflows/test.yml` with a login that can. |
+| OAK-035 | PARTLY | Browser checked at desktop and 375px: no errors, no security-policy blocks, pop-up widened on phones. Owner approves the look. |
+| OAK-014 | OPEN | Needs the customer's confirmation and a 200% zoom pass by eye. |
+| OAK-006, 007 | BLOCKED | Need two real Windows PCs with OneDrive. Saves stay off. |
+
 ## P0 — Safety and release blockers (finish first)
 | ID | Status | Action and acceptance |
 |---|---|---|

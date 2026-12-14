@@ -105,7 +105,9 @@ function createApp(cfg, { log = () => {} } = {}) {
       if (!snap.available && watcher) { watcher.close(); watcher = null; }
       if (snap.available) watch();
       const today = todayIn(cfg.timeZone);
-      current = { at: Date.now(), snap, reverted, version: `${snap.version}.${reverted.length}.${today}` };
+      // Which changes were undone, not how many: one replacing another must refresh the page.
+      const undone = crypto.createHash('sha256').update(reverted.map((r) => `${r.at} ${r.rel}`).join('\n')).digest('hex').slice(0, 8);
+      current = { at: Date.now(), snap, reverted, version: `${snap.version}.${undone}.${today}` };
       return current;
     })().finally(() => { inflight = null; });
     return inflight;
@@ -229,7 +231,9 @@ function createApp(cfg, { log = () => {} } = {}) {
     return new Promise((r) => server.close(() => r()));
   }
 
-  return { server, close, host: HOST, port: cfg.port, snapshot, version: VERSION };
+  const clearStale = async () => { if (writer) await writer.clearStale(); };
+
+  return { server, close, clearStale, host: HOST, port: cfg.port, snapshot, version: VERSION };
 }
 
 module.exports = { createApp, accessKey };

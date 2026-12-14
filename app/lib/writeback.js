@@ -6,7 +6,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
-const { CHECKBOX, parseNote } = require('./notes');
+const { CHECKBOX, parseNote, statusLines } = require('./notes');
 const { findCopies } = require('./conflicts');
 
 const TASK_PATH = /^Jobs\/(Active|Pre-Construction)\/[^/]+\/Logs\/[^/]+\.[mM][dD]$/;
@@ -15,6 +15,10 @@ const BACKUP_ID = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z_[0-9a-z]{6}$/;
 const EMAIL_MOVES = { pending: ['sent', 'denied'], approved: ['sent', 'denied'], denied: ['pending'] };
 const KEEP_BACKUPS = 500;
 const WATCH_DAYS = 3;
+const LOG_LIMIT = 1024 * 1024;
+const LOCK_STALE_MS = 60000;
+const IN_USE = 'Not restored: a change is being saved right now. Try again in a moment.';
+const TWINS = 'Not saved: this note has identical to-dos, so it is not clear which one you meant. Change the wording of one in Obsidian.';
 const OUR_TEMP = /^\.oak-[0-9a-f]{12}\.tmp$/;
 
 const MESSAGES = {
@@ -41,8 +45,47 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
   const logFile = path.join(dataDir, 'changes.log');
   const stateFile = path.join(dataDir, 'recent-saves.json');
   const ours = new Map(); // rel -> "mtime:size" of our own last write
+  const ahead = new Map(); // rel -> a file time from the future, and when this computer first saw it
+  const lockFile = path.join(dataDir, 'save.lock');
   let queue = Promise.resolve();
   const serial = (fn) => { const next = queue.then(fn, fn); queue = next.catch(() => {}); return next; };
+
+  /**
+   * One change at a time on this computer, across the dashboard and the Restore tool.
+   * Returns the release function, or null if someone else holds it. It cannot cover other computers.
+   */
+  function hold() {
+    fs.mkdirSync(dataDir, { recursive: true });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        fs.writeFileSync(lockFile, String(process.pid), { flag: 'wx' });
+        return () => fs.rmSync(lockFile, { force: true });
+      } catch (err) {
+        if (err.code !== 'EEXIST') throw err;
+        let dead = false;
+        try {
+          const pid = Number(fs.readFileSync(lockFile, 'utf8'));
+          if (Number.isInteger(pid) && pid > 0) process.kill(pid, 0);
+          dead = Date.now() - fs.statSync(lockFile).mtimeMs > LOCK_STALE_MS;
+        } catch (e) { dead = e.code === 'ESRCH' || e.code === 'ENOENT'; }
+        if (!dead) return null;
+        fs.rmSync(lockFile, { force: true });
+      }
+    }
+    return null;
+  }
+
+  /** True while a file may still be being written, so it is left alone. */
+  function unsettled(rel, mtimeMs) {
+    if (quietMs <= 0) return false;
+    const age = Date.now() - mtimeMs;
+    if (age > -quietMs) return age < quietMs;
+    // Stamped well into the future by a computer with a wrong clock: time it from when it was first seen.
+    const seen = ahead.get(rel);
+    if (seen && seen.mtimeMs === mtimeMs) return Date.now() - seen.at < quietMs;
+    ahead.set(rel, { mtimeMs, at: Date.now() });
+    return true;
+  }
 
   /** The real absolute path, or null if it is not an allowed file reached without any link or junction. */
   async function locate(rel, pattern) {
@@ -68,11 +111,22 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
   }
 
   /** A power cut during a save can leave our temporary file behind, where OneDrive would sync it. */
-  async function clearLeftovers(dir) {
+  async function clearLeftovers(dir, olderThan = 600000) {
     for (const name of (await fsp.readdir(dir)).filter((n) => OUR_TEMP.test(n))) {
       const file = path.join(dir, name);
       const st = await fsp.lstat(file).catch(() => null);
-      if (st && st.isFile() && Date.now() - st.mtimeMs > 600000) await fsp.rm(file, { force: true }).catch(() => {});
+      if (st && st.isFile() && Date.now() - st.mtimeMs > olderThan) await fsp.rm(file, { force: true }).catch(() => {});
+    }
+  }
+
+  /** At start-up, on a computer that saves: remove our temporary files left by a crash an hour or more ago. */
+  async function clearStale() {
+    if (!allowSaves) return;
+    const folders = async (dir) => (await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])).filter((d) => d.isDirectory()).map((d) => path.join(dir, d.name));
+    for (const stage of ['Active', 'Pre-Construction']) {
+      for (const job of await folders(path.join(root, 'Jobs', stage))) {
+        for (const dir of await folders(job)) if (/^(Logs|Outreach)$/.test(path.basename(dir))) await clearLeftovers(dir, 3600000);
+      }
     }
   }
 
@@ -84,17 +138,33 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
     const files = fs.readdirSync(backupDir).sort();
     const prunable = files.filter((f) => f !== `${keep}.md`);
     for (const old of prunable.slice(0, Math.max(0, files.length - KEEP_BACKUPS))) fs.rmSync(path.join(backupDir, old), { force: true });
+    compact();
+  }
+
+  /** The list of backups and the change log must not grow for ever. Every backup still kept stays listed. */
+  function compact() {
+    const index = path.join(dataDir, 'backup-index.jsonl');
+    try {
+      const lines = fs.readFileSync(index, 'utf8').split('\n').filter(Boolean);
+      if (lines.length > KEEP_BACKUPS * 2) {
+        const keep = listBackups().reverse().map((b) => JSON.stringify(b));
+        fs.writeFileSync(`${index}.new`, `${keep.join('\n')}\n`);
+        fs.renameSync(`${index}.new`, index);
+      }
+      if (fs.statSync(logFile).size > LOG_LIMIT) fs.renameSync(logFile, `${logFile}.1`);
+    } catch { /* tidying can wait for the next save; the backups themselves are untouched */ }
   }
 
   function readState() {
     try {
       const list = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-      return Array.isArray(list) ? list.filter((e) => e && typeof e.rel === 'string') : [];
+      const cutoff = Date.now() - WATCH_DAYS * 86400000;
+      const valid = (e) => e && Number.isFinite(e.at) && e.at > cutoff && [e.rel, e.key, e.before, e.after].every((v) => typeof v === 'string');
+      return Array.isArray(list) ? list.filter(valid) : [];
     } catch { return []; }
   }
   function remember(entry) {
-    const cutoff = Date.now() - WATCH_DAYS * 86400000;
-    const list = readState().filter((e) => e.at > cutoff && !(e.rel === entry.rel && e.key === entry.key));
+    const list = readState().filter((e) => !(e.rel === entry.rel && e.key === entry.key));
     list.push(entry);
     fs.writeFileSync(stateFile, JSON.stringify(list.slice(-200)));
   }
@@ -106,6 +176,7 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
     if (where.status) return result(where.status);
     const { abs, st } = where;
     let temp = null;
+    let release = null;
     let replacing = null; // set once the note may have been replaced
     /** The save happened or may have: record it, and do not claim nothing changed. */
     const uncertain = (change) => {
@@ -115,6 +186,8 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
       return result('uncertain');
     };
     try {
+      release = hold();
+      if (!release) return result('busy');
       if (await hasConflictCopy(abs)) return result('conflict');
       const original = await fsp.readFile(abs);
       const text = original.toString('utf8');
@@ -122,7 +195,7 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
       const change = edit(text);
       if (change.status) return result(change.status, change.extra);
       const mine = ours.get(rel) === `${st.mtimeMs}:${st.size}`;
-      if (quietMs > 0 && !mine && Date.now() - st.mtimeMs < quietMs) return result('busy');
+      if (!mine && unsettled(rel, st.mtimeMs)) return result('busy');
 
       backup(rel, original);
       await clearLeftovers(path.dirname(abs));
@@ -136,6 +209,10 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
         try { await rename(temp, abs); break; } catch (err) {
           // Windows refuses while OneDrive or Obsidian holds the file open.
           if (!['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) throw err;
+          // An error does not prove nothing happened: look before saying so or trying again.
+          const now = await fsp.readFile(abs);
+          if (now.equals(Buffer.from(change.text, 'utf8'))) return uncertain(change);
+          if (!now.equals(original)) return result('stale');
           if (attempt >= 4) return result('busy');
           await new Promise((r) => setTimeout(r, 100 * 2 ** attempt));
           if (!(await fsp.readFile(abs)).equals(original)) return result('stale');
@@ -158,6 +235,7 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
       return result(err.code === 'ENOENT' ? 'missing' : 'error');
     } finally {
       if (temp) await fsp.rm(temp, { force: true }).catch(() => {});
+      if (release) release();
     }
   }
 
@@ -174,10 +252,12 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
         const items = parseNote(text).items;
         const found = (value) => items.filter((i) => i.raw === value);
         const here = items.find((i) => i.line === line);
+        // Identical lines cannot be told apart once they move, so none of them is changed from here.
+        if (found(raw).length > 1) return { status: 'stale', extra: { raw, message: TWINS } };
         if (here && raw === wanted && here.raw === raw) return { status: 'already', extra: { raw } };
         let item = here && here.raw === raw ? here : null;
         if (!item) {
-          // The line moved, or someone else already did it. With identical twins, refuse rather than guess.
+          // The line moved, or someone else already did it.
           if (here && here.raw === wanted) return { status: 'already', extra: { raw: wanted } };
           const same = found(raw).length;
           const done = found(wanted).length;
@@ -187,7 +267,7 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
         if (raw === wanted) return { status: 'already', extra: { raw } };
         const index = (item.line - 1) * 2;
         parts[index] = (parts[index].startsWith('\uFEFF') ? '\uFEFF' : '') + wanted;
-        return { text: parts.join(''), extra: { raw: wanted }, log: { line: item.line, done }, key: `task:${raw.replace(CHECKBOX, '$4')}`, before: raw, after: wanted };
+        return { text: parts.join(''), extra: { raw: wanted, line: item.line }, log: { line: item.line, done }, key: `task:${raw.replace(CHECKBOX, '$4')}`, before: raw, after: wanted };
       }, 'task');
     });
   }
@@ -198,7 +278,7 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
       return apply(rel, EMAIL_PATH, (text) => {
         const block = /^﻿?---(\r\n|\n|\r)([\s\S]*?)(\r\n|\n|\r)---[ \t]*(?=\r|\n|$)/.exec(text);
         if (!block) return { status: 'denied' };
-        const lines = [...block[0].matchAll(/^(status:[ \t]*)(["']?)([A-Za-z]+)\2([ \t]*(?:#[^\r\n]*)?)$/gm)];
+        const lines = statusLines(block[0]);
         if (lines.length !== 1) return { status: 'denied' };
         const [whole, key, quote, value, rest] = lines[0];
         if (value.toLowerCase() === to) return { status: 'already' };
@@ -254,6 +334,17 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
     if (copies.has(name) || [...copies.values()].some((c) => c.original === name)) {
       throw new Error('There is a conflicting copy of this note. Open the vault and keep the correct one first.');
     }
+    const release = hold();
+    if (!release) throw new Error(IN_USE);
+    try {
+      replace(entry, abs, dir, id);
+    } finally {
+      release();
+    }
+    return entry.rel;
+  }
+
+  function replace(entry, abs, dir, id) {
     let current = null;
     if (fs.existsSync(abs)) {
       if (!fs.lstatSync(abs).isFile()) throw new Error('The target is not a normal file.');
@@ -272,10 +363,9 @@ function createWriter({ root, dataDir, allowSaves = false, quietMs = 15000, comp
     } finally {
       fs.rmSync(temp, { force: true });
     }
-    return entry.rel;
   }
 
-  return { setTask, setEmail, reverted, dismissReverted, listBackups, restore, allowSaves };
+  return { setTask, setEmail, reverted, dismissReverted, listBackups, restore, clearStale, allowSaves };
 }
 
 module.exports = { createWriter };

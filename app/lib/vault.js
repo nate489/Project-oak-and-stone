@@ -159,7 +159,7 @@ function createVault(root, { computerNames = [] } = {}) {
             created: str(p.data.created), author: str(p.data.author),
             // The draft runs to the end of the note, so headings inside an email are kept.
             draft: draft ? p.body.slice(p.body.search(/^##\s+draft\s*$/im)).replace(/^.*\n?/, '').trim() : '',
-            conflicted: f.conflicted, isCopy: f.isCopy,
+            conflicted: f.conflicted, isCopy: f.isCopy, editable: p.statusEditable,
           });
         }
       }

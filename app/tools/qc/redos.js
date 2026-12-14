@@ -1,4 +1,4 @@
-const app = process.argv[2];
+const app = require('path').resolve(process.argv[2] || '.');
 const { parseNote } = require(app + '/lib/notes');
 const { renderMarkdown } = require(app + '/web/markdown');
 const { findCopies } = require(app + '/lib/conflicts');

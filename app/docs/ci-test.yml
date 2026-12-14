@@ -1,0 +1,26 @@
+# Runs the tests on Windows and Mac for every pull request and every change to main.
+# This is not the real-Windows acceptance test in app/docs/RELEASE.md.
+name: test
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Syntax check
+        shell: bash
+        run: for f in app/*.js app/lib/*.js app/scripts/*.js app/web/*.js app/public/*.js; do node --check "$f" || exit 1; done
+      - name: Tests
+        working-directory: app
+        run: npm test

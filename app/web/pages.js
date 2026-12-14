@@ -79,13 +79,13 @@ function dueLabel(item, today) {
 }
 
 function taskRow(ctx, i) {
-  const canSave = ctx.cfg.allowSaves && !i.locked;
+  const canSave = ctx.cfg.allowSaves && !i.locked && !i.twin;
   const box = canSave
     ? html`<button type="button" class="box ${i.done ? 'done' : ''}" data-task data-rel="${i.rel}" data-line="${i.line}" data-raw="${i.raw}" data-done="${i.done ? '1' : '0'}" aria-pressed="${i.done ? 'true' : 'false'}" aria-label="${i.done ? 'Mark not done' : 'Mark done'}: ${i.text}"></button>`
     : html`<span class="box off ${i.done ? 'done' : ''}" role="img" aria-label="${i.done ? 'Done' : 'Not done'}"></span>`;
   return html`<li class="task ${i.done ? 'is-done' : ''}">${box}<div><div class="what">${i.text}</div>
 <div class="meta"><a href="${jobUrl(i.job)}">${i.job}</a>${i.owner ? html`<span>${i.owner}</span>` : ''}${i.done ? '' : dueLabel(i, ctx.today)}
-<a href="${noteUrl(i.rel)}">Note</a></div></div>
+<a href="${noteUrl(i.rel)}">Note</a>${i.twin ? html`<span>Two identical to-dos: change one in Obsidian</span>` : ''}</div></div>
 ${i.call && dial(i.phone) ? html`<a class="btn" href="tel:${dial(i.phone)}">${i.contact || 'Call'} · ${i.phone}</a>` : i.call ? html`<span class="muted">${i.contact} ${i.phone || '(no number)'}</span>` : ''}</li>`;
 }
 
@@ -124,13 +124,15 @@ function gmailLink(cfg, e) {
 function emailCard(ctx, e) {
   const href = gmailLink(ctx.cfg, e);
   const open = e.status === 'pending' || e.status === 'approved';
-  const canSave = ctx.cfg.allowSaves && !e.conflicted && e.stage !== 'finished';
+  const savingOn = ctx.cfg.allowSaves && !e.conflicted && e.stage !== 'finished';
+  const canSave = savingOn && e.editable !== false;
   const set = (to, label, cls, confirm) => html`<button type="button" class="btn ${cls}" data-email data-rel="${e.rel}" data-from="${e.status}" data-to="${to}"${confirm ? html` data-confirm="${confirm}"` : ''}>${label}</button>`;
   const writer = e.author && ctx.cfg.employee && e.author !== ctx.cfg.employee;
   return html`<li class="email"><div class="what">${e.subject || '(no subject)'}</div>
 <div class="meta"><span class="tag">${e.job}</span><span>To ${e.toName}${e.toEmail ? ` <${e.toEmail}>` : ''}</span><span>Written for ${e.author || 'unknown'}</span><span>${format(e.created)}</span></div>
 <details data-key="email:${e.rel}"><summary>Read the email</summary><pre class="draft">${e.draft || '(empty)'}</pre></details>
 ${!e.toEmail ? html`<p class="due late">No email address yet. Add it before sending.</p>` : ''}
+${savingOn && !canSave ? html`<p class="muted">The dashboard cannot change the status of this note. Change it in Obsidian.</p>` : ''}
 ${writer && open ? html`<p class="muted">Signed as ${e.author}. Check the sign-off before you send.</p>` : ''}
 <div class="actions">${open && href.length < 7500 ? html`<a class="btn primary" href="${href}" target="_blank" rel="noopener noreferrer">Edit &amp; send in Gmail</a>` : ''}
 ${open && href.length >= 7500 ? html`<span class="muted">Too long to open in Gmail directly. Copy the text and paste it.</span>` : ''}

@@ -32,29 +32,44 @@
       if (out.status === 'reload') { say(out.message); setTimeout(() => location.reload(), 1200); }
       return out;
     } catch {
-      return { ok: false, message: 'Not saved: the dashboard is not responding. It restarts by itself; try again shortly.' };
+      // The request may have arrived before the connection was lost, so this must not claim either way.
+      return { ok: false, message: 'Could not confirm whether that saved: the dashboard stopped responding. Check the note before trying again.' };
     } finally {
       busy--;
     }
   }
 
+  /** The page could not be brought up to date after a change. */
+  function stale(out) {
+    say(`${out.message || ''} This page could not refresh: reload it to see how things stand.`.trim(), { error: true });
+  }
+
+  /** After a save, keyboard users stay where they were even if that row moved away. */
+  function keepPlace(spot) {
+    const active = document.activeElement;
+    if (spot < 0 || (active && active !== document.body)) return;
+    const buttons = document.querySelectorAll('#content button:not(:disabled)');
+    buttons[Math.min(spot, buttons.length - 1)]?.focus({ preventScroll: true });
+  }
+
   async function setTask(task, done) {
     const out = await save('/api/task', { ...task, done });
-    await refresh(true);
+    if (await refresh(true) === false && out.status !== 'already') return stale(out);
     if (!out.ok) return say(out.message, { error: true });
     if (out.status === 'already') return say(out.message); // someone else did it: nothing of ours to undo
+    const line = out.line || task.line; // the note may have shifted: this is the line that was saved
     if (done && out.status === 'saved') {
       const checked = [...document.querySelectorAll('[data-task][data-done="1"]')].filter((el) =>
-        el.dataset.rel === task.rel && el.dataset.raw === out.raw && Number(el.dataset.line) === task.line);
+        el.dataset.rel === task.rel && el.dataset.raw === out.raw && Number(el.dataset.line) === line);
       if (checked.length === 1) checked[0].classList.add('oak-confirmed');
     }
     say(done ? 'Marked done. Saved on this computer.' : 'Marked not done. Saved on this computer.',
-      { undo: () => setTask({ ...task, raw: out.raw }, !done) });
+      { undo: () => setTask({ ...task, line, raw: out.raw }, !done) });
   }
 
   async function setEmail(email, to, undoable) {
     const out = await save('/api/email', { ...email, to });
-    await refresh(true);
+    if (await refresh(true) === false && out.status !== 'already') return stale(out);
     if (!out.ok) return say(out.message, { error: true });
     say(out.message, undoable && out.status !== 'already' ? { undo: () => setEmail({ rel: email.rel, from: to }, 'pending', false) } : {});
   }
@@ -90,12 +105,13 @@
       if (res.status === 404) say('This page was moved or removed in the vault.', { error: true });
       if (!res.ok) return false;
       const next = new DOMParser().parseFromString(await res.text(), 'text/html');
-      if (mine !== newest) return false; // a later refresh is on its way: do not put older content back
+      if (mine !== newest) return null; // a later refresh is on its way: do not put older content back
       const view = snapshotView();
       for (const sel of ['#content', 'header.top', 'nav.tabs', 'footer.foot']) {
         const from = next.querySelector(sel);
         const current = document.querySelector(sel);
-        if (from && current && (sel === '#content' || !current.isEqualNode(from))) current.replaceWith(document.adoptNode(from));
+        // Unchanged parts stay put, so focus, selection and animations are not disturbed.
+        if (from && current && !current.isEqualNode(from)) current.replaceWith(document.adoptNode(from));
       }
       version = next.querySelector('meta[name="oak-version"]').content;
       token = next.querySelector('meta[name="oak-token"]').content;
@@ -127,9 +143,12 @@
   document.addEventListener('click', async (event) => {
     const el = event.target.closest('[data-task], [data-email], [data-copy], [data-ask], [data-dismiss], [data-feedback]');
     if (!el || el.disabled) return;
+    const spot = [...document.querySelectorAll('#content button')].indexOf(el);
     if (el.matches('[data-task]')) {
       el.disabled = true; // no double submissions
       await setTask({ rel: el.dataset.rel, line: Number(el.dataset.line), raw: el.dataset.raw }, el.dataset.done !== '1');
+      el.disabled = false;
+      keepPlace(spot);
     } else if (el.matches('[data-feedback]')) {
       const box = document.getElementById('feedback');
       const message = box.value.trim();
@@ -144,12 +163,15 @@
       say('Gmail is opening. Press Send there.');
     } else if (el.matches('[data-dismiss]')) {
       el.disabled = true;
-      await save('/api/dismiss', {});
-      await refresh(true);
+      const out = await save('/api/dismiss', {});
+      if (await refresh(true) === false) stale(out);
+      el.disabled = false;
     } else if (el.matches('[data-email]')) {
       if (el.dataset.confirm && !confirm(el.dataset.confirm)) return;
       el.disabled = true;
       await setEmail({ rel: el.dataset.rel, from: el.dataset.from }, el.dataset.to, el.dataset.to === 'denied' && el.dataset.from === 'pending');
+      el.disabled = false;
+      keepPlace(spot);
     } else if (el.matches('[data-copy]')) {
       try { await navigator.clipboard.writeText(el.dataset.copy); say('Copied.'); } catch { say('Could not copy. Select the text instead.', { error: true }); }
     } else {

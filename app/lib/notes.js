@@ -7,6 +7,10 @@ const OTHER_MARK = /^\s*(?:[-*+]|\d{1,9}[.)]) \[[^ xX\]]\](\s|$)/;
 // No part of this may overlap another or run past the next "[", or one bad line stalls the page.
 const FIELD = /\[([A-Za-z_][\w-]*)::((?:[^\[\]]|\[\[[^\[\]]*\]\]|\[[^\[\]]*\])*)\]/g;
 
+/** The plain `status:` lines in a properties block. Exactly one is needed for the dashboard to change it. */
+const statusLines = (block) => [...block.matchAll(/^(status:[ \t]*)(["']?)([A-Za-z]+)\2([ \t]*(?:#[^\r\n]*)?)$/gm)];
+const BLOCK = /^\uFEFF?---(\r\n|\n|\r)([\s\S]*?)(\r\n|\n|\r)---[ \t]*(?=\r|\n|$)/;
+
 /**
  * One note: properties, title, "## " sections and the checkboxes under "## Action Items".
  * Item line numbers are 1-based and `raw` is the exact first line, which saves verify against.
@@ -61,7 +65,12 @@ function parseNote(text) {
     }
   }
   finish();
-  return { data, unread, error: error || (fence ? 'A code block is never closed, so items after it are not shown.' : null), title, sections, items, body: lines.slice(bodyStart).join('\n') };
+  const seen = new Map();
+  for (const item of items) seen.set(item.raw, (seen.get(item.raw) || 0) + 1);
+  for (const item of items) item.twin = seen.get(item.raw) > 1;
+  const block = BLOCK.exec(String(text));
+  const statusEditable = !!block && statusLines(block[0]).length === 1;
+  return { statusEditable, data, unread, error: error || (fence ? 'A code block is never closed, so items after it are not shown.' : null), title, sections, items, body: lines.slice(bodyStart).join('\n') };
 }
 
-module.exports = { parseNote, CHECKBOX };
+module.exports = { parseNote, CHECKBOX, statusLines };

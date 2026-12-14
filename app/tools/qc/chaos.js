@@ -1,6 +1,6 @@
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const { spawn } = require('child_process');
-const app = process.argv[2];
+const app = require('path').resolve(process.argv[2] || '.');
 const { install, rollback, uninstall } = require(app + '/scripts/install');
 const { makeSampleVault } = require(app + '/sample/make-sample-vault');
 const { createWriter } = require(app + '/lib/writeback');

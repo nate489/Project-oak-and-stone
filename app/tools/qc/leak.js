@@ -1,4 +1,4 @@
-const fs=require('fs'),os=require('os'),path=require('path');const app=process.argv[2];
+const fs=require('fs'),os=require('os'),path=require('path');const app=path.resolve(process.argv[2]||'.');
 const {createApp}=require(app+'/lib/server');const {loadConfig}=require(app+'/lib/config');const {makeSampleVault}=require(app+'/sample/make-sample-vault');
 (async()=>{const d=fs.mkdtempSync(path.join(os.tmpdir(),'oakleak-'));const v=makeSampleVault(path.join(d,'v'));fs.writeFileSync(path.join(d,'c.json'),JSON.stringify({vaultPath:v,port:0,requireKey:false}));
 const s=createApp(loadConfig(path.join(d,'c.json'),{allowAnyPort:true}));await new Promise(r=>s.server.listen(0,'127.0.0.1',r));const p=s.server.address().port;

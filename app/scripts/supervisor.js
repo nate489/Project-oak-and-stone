@@ -10,6 +10,9 @@ const { loadConfig } = require('../lib/config');
 const { createLogger } = require('../lib/log');
 
 const backoff = (failures) => Math.min(60000, 1000 * 2 ** (Math.max(1, failures) - 1));
+// A dashboard that has not answered three checks in a row is stuck, not merely busy.
+const PING_MS = Number(process.env.OAK_PING_MS) || 15000;
+const MISSED_LIMIT = 3;
 
 /** A local pipe is the lock: the operating system releases it even if this process is killed. */
 function lockPath(dataDir) {
@@ -89,9 +92,17 @@ async function main() {
     // For troubleshooting only: a full disk or a locked file must not stop the watchdog.
     try { fs.writeFileSync(path.join(cfg.dataDir, 'server.pid'), String(child.pid)); } catch (err) { log(`could not note the process id (${err.code})`); }
     let ended = false;
+    let missed = 0;
+    const current = child;
+    current.on('message', (m) => { if (m === 'pong') missed = 0; });
+    const pinger = setInterval(() => {
+      if (missed++ >= MISSED_LIMIT) { log('server stopped responding; restarting it'); current.kill('SIGKILL'); return; }
+      if (current.connected) current.send('ping', () => {});
+    }, PING_MS);
     const exited = (code) => {
       if (ended || stopping) return;
       ended = true;
+      clearInterval(pinger);
       failures = Date.now() - started > 60000 ? 1 : failures + 1;
       const delay = backoff(failures);
       log(`server exited (${code}); restarting in ${delay / 1000}s`);

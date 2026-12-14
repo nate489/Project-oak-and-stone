@@ -17,7 +17,8 @@ const TASK = 'Oak and Stone Dashboard';
 function paths(home, platform) {
   const join = path.join;
   if (platform === 'win32') {
-    const local = join(home, 'AppData', 'Local');
+    // Company computers can move this folder; the rest of the dashboard looks where Windows says it is.
+    const local = (home === os.homedir() && process.env.LOCALAPPDATA) || join(home, 'AppData', 'Local');
     return {
       root: join(local, 'Programs', 'OakStoneDashboard'), data: join(local, 'OakStoneDashboard'),
       desktop: join(home, 'Desktop'), startup: join(home, 'AppData', 'Roaming', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'),
@@ -222,7 +223,15 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
     if (installed) stopRunning(p, node, installed);
     warnings.push(startUp(platform, p, node, run, launch));
   }
-  return { root: p.root, config, version, port, warning: warnings.filter(Boolean).join('\n') };
+  const previous = installed && installed !== version ? installed : '';
+  /** Puts the version that was working back, when the new one does not start. */
+  const revert = () => {
+    if (activate) stopRunning(p, node, version);
+    writeWhole(path.join(p.root, 'current.txt'), previous);
+    fs.rmSync(path.join(p.root, 'previous.txt'), { force: true });
+    if (activate) startUp(platform, p, node, run, launch);
+  };
+  return { root: p.root, config, version, port, warning: warnings.filter(Boolean).join('\n'), previous, revert };
 }
 
 function rollback({ home = os.homedir(), platform = process.platform, activate = true, node = process.execPath, run = runPowershell, launch = launchDirect } = {}) {
@@ -321,6 +330,11 @@ async function main() {
 /** Confirms our dashboard answers, says so, and opens the page. */
 async function finish(done, { check = answering, open = (config) => require('./open').openDashboard({ configFile: config }), say = console.log } = {}) {
   if (!(await check(done.port, done.version))) {
+    if (done.previous) {
+      done.revert();
+      const back = await check(done.port, done.previous);
+      throw new Error(`The update did not start. ${back ? `Version ${done.previous} is running again.` : `Version ${done.previous} was put back but is not answering either.`} Tell Green Automations; see logs/dashboard.log in ${path.dirname(done.config)}.`);
+    }
     throw new Error(`Installed, but the dashboard is not answering on port ${done.port}. Another program may be using it. See logs/dashboard.log in ${path.dirname(done.config)}.`);
   }
   if (done.warning) say(`\nNote: ${done.warning}`);

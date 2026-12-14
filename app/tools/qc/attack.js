@@ -1,6 +1,6 @@
 // Attempts to read or change things from outside, with the access key turned on.
 const fs = require('fs'), path = require('path'), os = require('os'), http = require('http');
-const A = process.argv[2];
+const A = require('path').resolve(process.argv[2] || '.');
 const { createApp, accessKey } = require(A + '/lib/server');
 const { loadConfig } = require(A + '/lib/config');
 const { makeSampleVault } = require(A + '/sample/make-sample-vault');

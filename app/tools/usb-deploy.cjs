@@ -56,8 +56,19 @@ function setup() {
   const root = path.join(local, 'Programs', 'OakStoneDashboard');
   if (fs.existsSync(path.join(root, 'current.txt'))) throw Error('Already installed. Use Update from the installed tools, not this initial installer.');
   const app = path.join(__dirname, 'app');
+  // Signed first installs must verify their contents before invoking the installer.
+  // The initial USB itself must come from a trusted GA handoff.
+  const { verify } = require(path.join(app, 'scripts', 'release.js'));
+  if (fs.existsSync(path.join(app, 'release-key.pub'))) verify(app, path.join(app, 'release-key.pub'));
   const expected = fs.readFileSync(path.join(__dirname, 'runtime.sha256'), 'utf8').trim();
   const node = copyRuntime(path.join(__dirname, 'node.exe'), expected, root);
+  // Store only a validated hash, not a path supplied by removable media.
+  const pointer = path.join(root, 'runtime.txt');
+  const pending = pointer + '.' + crypto.randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(pending, expected + '\n', { flag: 'wx', flush: true });
+    fs.renameSync(pending, pointer);
+  } finally { fs.rmSync(pending, { force: true }); }
   const result = spawnSync(node, [path.join(app, 'scripts', 'install.js'), 'install'], { stdio: 'inherit', windowsHide: true });
   if (result.error) throw result.error;
   if (result.status !== 0) throw Error('Installation did not complete.');

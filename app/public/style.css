@@ -134,3 +134,47 @@ pre { overflow-x: auto; white-space: pre-wrap; }
   .day { min-height: 46px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+
+/* Oak & Stone | restrained motion preview */
+:root { --oak-motion: 160ms; --oak-ease: cubic-bezier(.2,.75,.25,1); }
+:focus-visible { outline-color: var(--brand); }
+.counter strong, .count, .due-n, .day > span { font-variant-numeric: tabular-nums; }
+.panel, .list:not(.cards), .cards > li, .counter { box-shadow: 0 1px 2px rgba(36,33,30,.045); }
+.btn, .box, .tabs a, .status, .seg a, .counter, .week a, .day, input, select, textarea {
+  transition: background-color var(--oak-motion) var(--oak-ease), border-color var(--oak-motion) var(--oak-ease), color var(--oak-motion) var(--oak-ease), box-shadow var(--oak-motion) var(--oak-ease), opacity var(--oak-motion) var(--oak-ease), transform 100ms var(--oak-ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .counter:hover { box-shadow: 0 2px 6px rgba(36,33,30,.065); }
+  button.box.done:hover:not(:disabled) { background: var(--ok); border-color: var(--ok); }
+}
+.btn:active:not(:disabled), button.box:active:not(:disabled), .seg a:active, .day:active, .week a:active { transform: scale(.98); }
+.btn:disabled, button.box:disabled { transform: none; }
+.box.oak-confirmed.done::after { animation: oak-check 170ms var(--oak-ease) both; }
+@keyframes oak-check { from { opacity: .35; transform: rotate(45deg) scale(.72); } to { opacity: 1; transform: rotate(45deg) scale(1); } }
+#toast:not([hidden]) { animation: oak-toast 180ms var(--oak-ease) both; box-shadow: 0 4px 18px rgba(36,33,30,.18); }
+@keyframes oak-toast { from { opacity: 0; transform: translate(-50%, 5px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  main { view-transition-name: oak-content; }
+  ::view-transition-old(root) { animation: none; display: none; }
+  ::view-transition-new(root) { animation: none; }
+  ::view-transition-group(oak-content) { animation-duration: 150ms; animation-timing-function: var(--oak-ease); }
+  ::view-transition-old(oak-content) { animation: oak-out 90ms ease-out both; }
+  ::view-transition-new(oak-content) { animation: oak-in 150ms var(--oak-ease) both; }
+}
+@keyframes oak-out { to { opacity: 0; } }
+@keyframes oak-in { from { opacity: .55; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 460px) {
+  .top { flex-wrap: wrap; gap: 6px 12px; }
+  .tools { flex-wrap: wrap; }
+  .tabs a { padding: 12px 9px; gap: 5px; }
+  .filters form { grid-template-columns: minmax(0,1fr); }
+  .search .grow { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  main { view-transition-name: none; }
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .btn:active, button.box:active, .seg a:active, .day:active, .week a:active { transform: none; }
+}

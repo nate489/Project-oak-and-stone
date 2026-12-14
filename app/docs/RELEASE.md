@@ -18,6 +18,13 @@ the switch with the customer first:
 - [ ] Copy their work Gmail addresses into the new settings
 - [ ] Keep the old folder until sign-off, so going back is possible (it holds real data: do not copy it elsewhere)
 
+## Windows bundled setup acceptance (rc.2)
+- [ ] CI package completes and downloads as a ZIP
+- [ ] Extract and install on a Windows x64 computer with no system Node.js; no administrator or PATH changes
+- [ ] Install, restart, update, rollback, restore and uninstall work using the private runtime
+- [ ] Dashboard app release signing remains off per earlier decision; distribute only through a trusted route
+- [ ] Confirm private runtime remains available after deleting the extracted ZIP; check that support tools still work
+
 ## Remaining risks
 1. Saving through OneDrive from two computers. Mitigation: view only by default.
 2. Windows behaviour has never been run: scheduled task, startup shortcut, hidden start

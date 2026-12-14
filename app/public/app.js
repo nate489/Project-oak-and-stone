@@ -193,6 +193,21 @@
     select.form.requestSubmit();
   });
 
+  // A browser-local introduction, not a vault write. Always accessible from Settings.
+  // Storage denial must never stop access to the dashboard.
+  const welcomeKey = 'oak-welcome-complete-v1';
+  try {
+    if (location.pathname === '/' && !location.search && !localStorage.getItem(welcomeKey)) {
+      location.replace('/welcome');
+      return;
+    }
+  } catch { /* private browsing or policy: use the Settings link instead */ }
+  document.addEventListener('click', (event) => {
+    if (location.pathname !== '/welcome') return;
+    const link = event.target.closest('a[data-welcome-done], nav.tabs a, header.top a.brand');
+    if (link) { try { localStorage.setItem(welcomeKey, '1'); } catch { /* optional */ } }
+  });
+
   setTimeout(poll, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 })();

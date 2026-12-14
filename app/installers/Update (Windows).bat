@@ -1,3 +1,9 @@
 @echo off
-where node >nul 2>nul || (echo Node.js is not installed. Get the LTS version from nodejs.org, then run this again. & pause & exit /b 1)
-cd /d "%USERPROFILE%" & node "%~dp0..\scripts\install.js" update & pause & exit /b
+setlocal DisableDelayedExpansion
+call "%~dp0resolve-node.cmd"
+if errorlevel 1 (echo Node.js is missing. Use the complete Windows setup package from Green Automations. & pause & exit /b 1)
+cd /d "%USERPROFILE%"
+"%OAK_NODE%" "%~dp0..\scripts\install.js" update
+set "OAK_EXIT=%errorlevel%"
+pause
+exit /b %OAK_EXIT%

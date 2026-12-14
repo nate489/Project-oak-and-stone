@@ -5,12 +5,12 @@ supervised first install and tick off [RELEASE.md](RELEASE.md).
 
 ## Before you start
 1. Confirm whether the computer runs Windows or macOS.
-2. Install **Node.js LTS** from nodejs.org (Windows may ask for an administrator).
+2. Windows x64: use the packaged `Oak-Stone-Windows-x64.zip` from the Windows offline setup build. No separate Node installation is required. macOS or developer source install: install Node.js LTS.
 3. In OneDrive, right-click `1. Oak & Stone Vault` → **Always keep on this device**.
-4. Copy this `app` folder to the computer.
+4. Windows: extract the entire package to a folder. macOS: copy this `app` folder to the computer.
 
 ## Install
-Open `installers/Install (Windows).bat` or `installers/Install (Mac).command`.
+Windows: double-click `Install Oak and Stone.cmd` in the extracted package; leave `payload` beside it. macOS: open `installers/Install (Mac).command`. The GitHub source ZIP is not the bundled Windows package.
 Choose the vault folder, then type 1 (Amos) or 2 (Zack).
 
 The system may warn about a downloaded script. Approve that one file when asked (Windows: *More
@@ -43,6 +43,9 @@ person signs in. Set `false` to stop the sign-in pop-up; the dashboard still sta
 
 `allowSaves`: leave `false` until the two-computer test in RELEASE.md passes.
 
+## Windows package (support)
+The Windows offline setup workflow fetches the latest Node 22 LTS x64 archive from nodejs.org, checks its published SHA-256 and executable Authenticode status, runs the test suite, and uploads a ZIP containing one setup entry point and the required payload. It does not contain customer files or credentials. The runtime is installed per user in `%LOCALAPPDATA%\\OakStoneDashboard\\runtime` without changing system PATH. ARM64 native packaging and real Windows acceptance are not yet verified. Keep the existing manual signing policy; this workflow does not sign the dashboard. Do not use an unsigned package to update a signed installation.
+
 ## Tools after installing
 Update, Roll back, Restore a note and Uninstall are in the program folder under
 `versions/<number>/installers`.
@@ -71,7 +74,7 @@ make the key and ship `release-key.pub` with an install; after that every update
 
 ## Go back / remove
 **Roll back** returns to the previous version. **Uninstall** removes the program and autostart;
-settings and backups stay. The vault is never touched.
+settings, backups and private Node runtime stay. The vault is never touched. The private runtime can be removed by support after confirming the dashboard has stopped and no installed shortcut or task uses it.
 
 ## Recover a note
 Before every save the old note is copied to `backups` in the settings folder (last 500 saves).

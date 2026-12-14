@@ -1,4 +1,4 @@
-# Oak & Stone dashboard (release candidate 1.0.0-rc.1)
+# Oak & Stone dashboard (release candidate 1.0.0-rc.2)
 
 A local web page that shows the company's Obsidian vault: tasks, calendar, meeting notes, jobs
 and emails waiting for review. One copy runs on each person's computer. **Not approved for
@@ -27,7 +27,7 @@ Open http://127.0.0.1:3210. Tests: `npm test`. Speed check: `npm run bench`.
 ## Dependencies
 
 Node.js 20 or newer (tested on 22.22.3). No npm packages, so there is no lock file to audit and
-nothing is downloaded at install time.
+nothing is downloaded at install time. The Windows x64 setup package bundles a private Node.js 22 LTS runtime; macOS/source installs still require Node.js.
 
 ## Documents
 | | |

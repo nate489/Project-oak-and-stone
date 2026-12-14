@@ -43,6 +43,11 @@
     await refresh(true);
     if (!out.ok) return say(out.message, { error: true });
     if (out.status === 'already') return say(out.message); // someone else did it: nothing of ours to undo
+    if (done && out.status === 'saved') {
+      const checked = [...document.querySelectorAll('[data-task][data-done="1"]')].filter((el) =>
+        el.dataset.rel === task.rel && el.dataset.raw === out.raw && Number(el.dataset.line) === task.line);
+      if (checked.length === 1) checked[0].classList.add('oak-confirmed');
+    }
     say(done ? 'Marked done. Saved on this computer.' : 'Marked not done. Saved on this computer.',
       { undo: () => setTask({ ...task, raw: out.raw }, !done) });
   }
@@ -87,9 +92,10 @@
       const next = new DOMParser().parseFromString(await res.text(), 'text/html');
       if (mine !== newest) return false; // a later refresh is on its way: do not put older content back
       const view = snapshotView();
-      for (const sel of ['#content', 'header.top', 'footer.foot']) {
+      for (const sel of ['#content', 'header.top', 'nav.tabs', 'footer.foot']) {
         const from = next.querySelector(sel);
-        if (from) document.querySelector(sel).replaceWith(document.adoptNode(from));
+        const current = document.querySelector(sel);
+        if (from && current && (sel === '#content' || !current.isEqualNode(from))) current.replaceWith(document.adoptNode(from));
       }
       version = next.querySelector('meta[name="oak-version"]').content;
       token = next.querySelector('meta[name="oak-token"]').content;

@@ -1,3 +1,9 @@
 @echo off
-where node >nul 2>nul || (echo Node.js is not installed. Get the LTS version from nodejs.org, then run this again. & pause & exit /b 1)
-cd /d "%USERPROFILE%" & node "%~dp0..\scripts\restore.js" & pause & exit /b
+setlocal
+call "%~dp0Find runtime (Windows).bat"
+if errorlevel 1 (pause & exit /b 1)
+cd /d "%USERPROFILE%"
+"%OAK_NODE%" "%~dp0..\scripts\restore.js"
+set "OAK_EXIT=%ERRORLEVEL%"
+pause
+exit /b %OAK_EXIT%

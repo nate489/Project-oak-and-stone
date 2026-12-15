@@ -20,6 +20,8 @@ function packageWindows({ source, node, sha256, license, output }) {
   if (signed) verify(source, key);
   else if (['release.manifest', 'release.sig'].some((f) => fs.existsSync(path.join(source, f)))) throw new Error('Incomplete signed release.');
   const out = path.resolve(output);
+  const rel = path.relative(path.resolve(source), out);
+  if (!rel || (!rel.startsWith('..' + path.sep) && rel !== '..' && !path.isAbsolute(rel))) throw new Error('Package output must be outside the application source tree.');
   if (fs.existsSync(out)) throw new Error('Choose a new output directory; nothing will be overwritten.');
   fs.mkdirSync(path.dirname(out), { recursive: true });
   const stage = fs.mkdtempSync(path.join(path.dirname(out), '.oak-package-'));

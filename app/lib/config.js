@@ -2,6 +2,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 
 function defaultDataDir() {
   if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'OakStoneDashboard');
@@ -44,6 +45,7 @@ function loadConfig(file = process.env.OAKSTONE_CONFIG || path.join(defaultDataD
     cfg.allowSaves = false;
     cfg.requireKey = true;
   }
+  cfg.backupDataDir = cfg.demoMode ? path.join(cfg.dataDir, 'demo-backups') : raw.isolatedBackups === true && cfg.vaultPath ? path.join(cfg.dataDir, 'vault-backups', crypto.createHash('sha256').update(cfg.vaultPath).digest('hex')) : cfg.dataDir;
   if (raw.openAtSignIn !== undefined) {
     if (typeof raw.openAtSignIn === 'boolean') cfg.openAtSignIn = raw.openAtSignIn;
     else problems.push('"openAtSignIn" must be true or false. It stays on.');

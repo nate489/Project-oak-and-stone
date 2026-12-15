@@ -141,7 +141,7 @@
   }
 
   document.addEventListener('click', async (event) => {
-    const el = event.target.closest('[data-task], [data-email], [data-copy], [data-ask], [data-dismiss], [data-feedback]');
+    const el = event.target.closest('[data-task], [data-email], [data-copy], [data-ask], [data-dismiss], [data-feedback], [data-connect-vault]');
     if (!el || el.disabled) return;
     const spot = [...document.querySelectorAll('#content button')].indexOf(el);
     if (el.matches('[data-task]')) {
@@ -149,6 +149,15 @@
       await setTask({ rel: el.dataset.rel, line: Number(el.dataset.line), raw: el.dataset.raw }, el.dataset.done !== '1');
       el.disabled = false;
       keepPlace(spot);
+    } else if (el.matches('[data-connect-vault]')) {
+      const box = document.getElementById('connect-vault-path');
+      const vaultPath = box.value.trim();
+      if (!vaultPath) { box.focus(); return say('Paste the full company vault folder path.', { error: true }); }
+      if (!confirm('Connect this company folder and keep saving disabled?')) return;
+      el.disabled = true;
+      const out = await save('/api/connect-vault', { vaultPath });
+      say(out.message, { error: !out.ok });
+      if (!out.ok) el.disabled = false;
     } else if (el.matches('[data-feedback]')) {
       const box = document.getElementById('feedback');
       const message = box.value.trim();

@@ -26,6 +26,9 @@ crash and checks every 5 minutes that it is running.
 | Settings, backups, logs | `%LOCALAPPDATA%\OakStoneDashboard` | `~/Library/Application Support/OakStoneDashboard` |
 | Autostart | Startup shortcut + scheduled task "Oak and Stone Dashboard" (runs on battery) | LaunchAgent `com.greenautomations.oakstone` |
 
+## Connect services later
+Install in demo mode first. Open Settings and health > Connections. Sign into OneDrive separately, make the company vault available offline, paste its full local folder path and choose Connect company vault. The same folder can be opened in Obsidian. The installed watchdog restarts the dashboard after configuration is saved; otherwise restart the computer. Previous settings are preserved, saving stays off and new backup storage is scoped to the selected vault. Claude uses its existing copy-and-open handoff: sign in separately and grant access to the vault through Claude's own approved file access. This is not a Claude login or an embedded chatbot. OneDrive sync state is not verified. No provider credentials are collected.
+
 ## Settings
 To change the vault folder or person, run **Install** from the installed tools folder (see below)
 and type **C**. An older copy of the `app` folder is refused after an update.

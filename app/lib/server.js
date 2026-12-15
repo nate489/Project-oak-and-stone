@@ -7,6 +7,7 @@ const { createVault } = require('./vault');
 const { createWriter } = require('./writeback');
 const { todayIn } = require('./dates');
 const pages = require('../web/pages');
+const { connectVault } = require('./connections');
 
 const VERSION = require('../package.json').version;
 const HOST = '127.0.0.1';
@@ -54,12 +55,13 @@ function accessKey(dataDir) {
   return fresh;
 }
 
-function createApp(cfg, { log = () => {} } = {}) {
+function createApp(cfg, { log = () => {}, restart = null } = {}) {
+  let pendingConnection = false;
   const token = crypto.randomBytes(24).toString('base64url');
   const vault = createVault(cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), { computerNames: cfg.computerNames });
   let writer;
   try {
-    writer = createWriter({ root: cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), dataDir: cfg.demoMode ? path.join(cfg.dataDir, 'demo-backups') : cfg.dataDir, allowSaves: cfg.allowSaves && !!cfg.vaultPath, quietMs: cfg.quietSeconds * 1000, computer: cfg.employee, computerNames: cfg.computerNames });
+    writer = createWriter({ root: cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), dataDir: cfg.backupDataDir || cfg.dataDir, allowSaves: cfg.allowSaves && !!cfg.vaultPath, quietMs: cfg.quietSeconds * 1000, computer: cfg.employee, computerNames: cfg.computerNames });
   } catch (err) {
     cfg = { ...cfg, allowSaves: false, problems: [...cfg.problems, err.message] };
     writer = null;
@@ -154,13 +156,26 @@ function createApp(cfg, { log = () => {} } = {}) {
     if (route !== '/api/health' && !Object.hasOwn(PUBLIC, route) && !hasKey(req)) return send(res, 401, LOCKED);
 
     if (req.method === 'POST') {
-      if (!['/api/task', '/api/email', '/api/dismiss'].includes(route)) return json(res, 404, { message: 'Not found' });
+      if (!['/api/task', '/api/email', '/api/dismiss', '/api/connect-vault'].includes(route)) return json(res, 404, { message: 'Not found' });
       if (req.headers.origin !== `http://${req.headers.host}` || !matches(req.headers['x-oak-token'], token)) {
         return json(res, 403, { status: 'reload', message: 'The dashboard restarted. Reloading the page.' });
       }
       if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json(res, 415, { message: 'Unsupported' });
       const body = await readJson(req);
       if (body.status) return json(res, body.status, { message: 'Bad request' });
+      if (route === '/api/connect-vault') {
+        if (!key || cfg.allowSaves) return json(res, 403, { ok: false, message: 'Connection setup requires the unlocked, read-only dashboard.' });
+        if (pendingConnection) return json(res, 409, { ok: false, message: 'A connection is already saved. Restart the dashboard.' });
+        try {
+          connectVault(cfg, body.data.vaultPath);
+          pendingConnection = true;
+          if (restart) res.once('finish', restart);
+          return json(res, 200, { ok: true, restarting: !!restart, message: restart ? 'Vault settings saved. The dashboard will restart in read-only mode.' : 'Vault settings saved. Restart the computer to apply them.' });
+        } catch (err) {
+          const message = err.code ? 'Could not save connection settings. Nothing was sent to a provider.' : err.message;
+          return json(res, 400, { ok: false, message });
+        }
+      }
       if (!writer) return json(res, 200, { ok: false, status: 'readonly', message: 'Saving is off.' });
       if (route === '/api/dismiss') { await writer.dismissReverted(); dirty = true; return json(res, 200, { ok: true, status: 'saved', message: 'Cleared.' }); }
       const { rel, line, raw, done, from, to } = body.data;
@@ -204,7 +219,7 @@ function createApp(cfg, { log = () => {} } = {}) {
     else if (route === '/meetings') page = pages.meetingsPage(ctx, q);
     else if (route === '/feedback') page = pages.feedbackPage(ctx, VERSION, q.get('from'));
     else if (route === '/emails') page = pages.emailsPage(ctx);
-    else if (route === '/settings') page = pages.settingsPage(ctx, { version: VERSION, backupDir: cfg.demoMode ? path.join(cfg.dataDir, 'demo-backups', 'backups') : path.join(cfg.dataDir, 'backups') });
+    else if (route === '/settings') page = pages.settingsPage(ctx, { version: VERSION, backupDir: path.join(cfg.backupDataDir || cfg.dataDir, 'backups') });
     // A job or note page that is open while the vault goes away must not claim it was removed.
     else if (!state.snap.available && (route === '/note' || route === '/job')) page = pages.missingVaultPage(ctx);
     else if (route === '/note') page = pages.notePage(ctx, q.get('rel'));

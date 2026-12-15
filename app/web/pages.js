@@ -312,8 +312,15 @@ function settingsPage(ctx, info) {
 ${row('This computer is used by', cfg.employee || 'Not set')}${row('Vault folder', cfg.vaultPath || 'Not set')}
 ${row('Vault', snap.available ? 'Found and readable' : 'Not found')}${row('Last read', when(snap.scannedAt))}
 ${row('Jobs', String(snap.jobs.length))}${row('Saving', cfg.allowSaves ? 'On' : 'Off (view only)')}
-${row('Claude', 'Use your Claude app. The dashboard has no built-in chat and sends nothing to Claude.')}
+
 ${row('Version', info.version)}${row('Backups of changed notes', info.backupDir)}</dl></section>
+<section class="panel"><h2>Connections</h2>
+<h3>Obsidian — ${cfg.demoMode ? 'Not connected (demo)' : snap.available ? 'Vault readable' : 'Vault unavailable'}</h3>
+<p>Open the existing company vault in Obsidian if you use it. The dashboard reads Markdown files from the same local folder, even without the Obsidian app.</p>
+<h3>OneDrive — sync not verified</h3><p>Sign in to the OneDrive desktop app, sync the company vault, and select Always keep on this device. Copy the full folder path from File Explorer or Finder. Both services use the same vault; there is no second copy.</p>
+${cfg.requireKey && !cfg.allowSaves ? html`<label for="connect-vault-path">Company vault folder path</label><textarea id="connect-vault-path" rows="2" maxlength="2048" placeholder="Paste the full local folder path"></textarea><p><button type="button" class="btn primary" data-connect-vault>Connect company vault</button></p><p class="muted">This saves your old settings and restarts the installed dashboard in read-only mode. It never moves or changes notes.</p>` : html`<p>Connection changes require the installed, read-only dashboard. Contact Green Automations if saving is enabled.</p>`}
+<h3>Claude — external account</h3><p>Sign in to your own Claude app or Claude Code. Give it access to this same company vault only through its own approved file-access setup. Dashboard questions use a copy-and-open handoff; no Claude account is authenticated by this dashboard.</p>
+<p><a href="https://claude.ai/" target="_blank" rel="noopener noreferrer" class="btn">Open Claude</a></p><p class="muted">Claude permissions, subscription and OneDrive synchronization must be verified separately. No provider passwords or API keys are stored here.</p></section>
 ${cfg.problems.length ? html`<section class="panel"><h2>Settings problems</h2><ul>${cfg.problems.map((p) => html`<li>${p}</li>`)}</ul></section>` : ''}
 ${ctx.reverted.length ? html`<section class="panel"><h2>Saved changes that were replaced</h2><p>Check these notes and redo the change if needed. A backup copy is kept. This also appears if someone changed it back on purpose.</p><button type="button" class="btn" data-dismiss>I have checked these</button><ul>${ctx.reverted.map((r) => html`<li>${r.rel} <span class="muted">(saved ${when(r.at)})</span></li>`)}</ul></section>` : ''}
 ${snap.conflicts.length ? html`<section class="panel"><h2>Conflicting copies</h2><p>Open both in Obsidian, keep the right one and delete the other. The dashboard never merges or deletes them.</p><ul>${snap.conflicts.map((c) => html`<li>${c.rel}</li>`)}</ul></section>` : ''}

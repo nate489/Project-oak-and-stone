@@ -6,10 +6,12 @@ const { createWriter } = require('../lib/writeback');
 
 const cfg = loadConfig(process.env.OAKSTONE_CONFIG);
 // Without a vault folder there is nowhere safe to put a copy back.
-const writer = cfg.vaultPath ? createWriter({ root: cfg.vaultPath, dataDir: cfg.dataDir, computerNames: cfg.computerNames }) : null;
+const writer = cfg.vaultPath && !cfg.demoMode ? createWriter({ root: cfg.vaultPath, dataDir: cfg.backupDataDir, computerNames: cfg.computerNames }) : null;
 const list = writer ? writer.listBackups() : [];
 
-if (!writer) {
+if (cfg.demoMode) {
+  console.log('Restore is unavailable in read-only demo mode. Nothing was changed.');
+} else if (!writer) {
   console.log(`Nothing was changed. The settings file has a problem:\n  ${cfg.problems.join('\n  ')}\nRun Install, then try again.`);
 } else if (!list.length) {
   console.log('There are no backups yet.');

@@ -3,15 +3,18 @@
 Not yet run on a Windows computer, on a real OneDrive folder, or with real autostart. Do a
 supervised first install and tick off [RELEASE.md](RELEASE.md).
 
+## Fast Windows test setup (RC6)
+Extract the entire authorized private source ZIP and double-click `START HERE - Install Dashboard.bat` at its root. The launcher automatically obtains the pinned official Windows x64 Node runtime and verifies the archive and executable SHA-256. It needs internet on the first run; no separate Node install or administrator access is intended. Choose demo setup if no vault is available. Do not distribute the source ZIP to customers; use the allowlisted package builder for delivery. This shortcut is pending Windows acceptance testing.
+
 ## Before you start
 1. Confirm whether the computer runs Windows or macOS.
-2. Install **Node.js LTS** from nodejs.org (Windows may ask for an administrator).
+2. Windows: use the complete portable Windows x64 package when available (see [PORTABLE_WINDOWS.md](PORTABLE_WINDOWS.md)); no separate Node install is needed for that package. The unpackaged developer copy and macOS still require supported Node.js LTS.
 3. In OneDrive, right-click `1. Oak & Stone Vault` → **Always keep on this device**.
 4. Copy this `app` folder to the computer.
 
 ## Install
 Open `installers/Install (Windows).bat` or `installers/Install (Mac).command`.
-Choose the vault folder, then type 1 (Amos) or 2 (Zack).
+Choose setup 1 for the existing company vault or 2 for a read-only demo with fictional jobs, notes, emails and calendar events. Select employee 1 (Amos) or 2 (Zack). Only company setup asks for a folder. Demo setup creates a new local sample vault; Obsidian and OneDrive are not needed. For an existing installation press C to change setup. Previous settings are backed up before switching and saving stays disabled. Demo mode blocks Restore and uses separate backup storage.
 
 The system may warn about a downloaded script. Approve that one file when asked (Windows: *More
 info → Run anyway*; Mac: *System Settings → Privacy & Security → Open Anyway*). Do not turn any
@@ -25,6 +28,12 @@ crash and checks every 5 minutes that it is running.
 | Program | `%LOCALAPPDATA%\Programs\OakStoneDashboard` | `~/Library/Application Support/OakStoneDashboardApp` |
 | Settings, backups, logs | `%LOCALAPPDATA%\OakStoneDashboard` | `~/Library/Application Support/OakStoneDashboard` |
 | Autostart | Startup shortcut + scheduled task "Oak and Stone Dashboard" (runs on battery) | LaunchAgent `com.greenautomations.oakstone` |
+
+## Setup assistant (draft)
+Settings > Setup assistant can check common local folders for a compatible vault. It only suggests candidates; choose and confirm the existing connection action to apply. Optional Claude requests use the official Messages API, requiring ANTHROPIC_API_KEY and OAK_CLAUDE_MODEL in the dashboard service environment (ANTHROPIC_WORKSPACE_ID if needed). Keep keys outside Git and browser code; do not put them in config.json. Explicit consent is required each time. Only the typed question and diagnostic booleans/candidate IDs are sent, not discovered paths or note contents; do not type secrets or customer data. No command execution or automatic writes. Claude subscription alone does not configure this API. Check real Windows operation and API billing before delivery.
+
+## Connect services later
+Install in demo mode first. Open Settings and health > Connections. Sign into OneDrive separately, make the company vault available offline, paste its full local folder path and choose Connect company vault. The same folder can be opened in Obsidian. The installed watchdog restarts the dashboard after configuration is saved; otherwise restart the computer. Previous settings are preserved, saving stays off and new backup storage is scoped to the selected vault. Claude uses its existing copy-and-open handoff: sign in separately and grant access to the vault through Claude's own approved file access. This is not a Claude login or an embedded chatbot. OneDrive sync state is not verified. No provider credentials are collected.
 
 ## Settings
 To change the vault folder or person, run **Install** from the installed tools folder (see below)

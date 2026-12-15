@@ -7,6 +7,8 @@ const { createVault } = require('./vault');
 const { createWriter } = require('./writeback');
 const { todayIn } = require('./dates');
 const pages = require('../web/pages');
+const { connectVault } = require('./connections');
+const { diagnose, askClaude } = require('./setup-assistant');
 
 const VERSION = require('../package.json').version;
 const HOST = '127.0.0.1';
@@ -54,12 +56,15 @@ function accessKey(dataDir) {
   return fresh;
 }
 
-function createApp(cfg, { log = () => {} } = {}) {
+function createApp(cfg, { log = () => {}, restart = null } = {}) {
+  let pendingConnection = false;
+  let setupBusy = false;
+  let lastClaude = 0;
   const token = crypto.randomBytes(24).toString('base64url');
   const vault = createVault(cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), { computerNames: cfg.computerNames });
   let writer;
   try {
-    writer = createWriter({ root: cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), dataDir: cfg.dataDir, allowSaves: cfg.allowSaves && !!cfg.vaultPath, quietMs: cfg.quietSeconds * 1000, computer: cfg.employee, computerNames: cfg.computerNames });
+    writer = createWriter({ root: cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), dataDir: cfg.backupDataDir || cfg.dataDir, allowSaves: cfg.allowSaves && !!cfg.vaultPath, quietMs: cfg.quietSeconds * 1000, computer: cfg.employee, computerNames: cfg.computerNames });
   } catch (err) {
     cfg = { ...cfg, allowSaves: false, problems: [...cfg.problems, err.message] };
     writer = null;
@@ -154,13 +159,41 @@ function createApp(cfg, { log = () => {} } = {}) {
     if (route !== '/api/health' && !Object.hasOwn(PUBLIC, route) && !hasKey(req)) return send(res, 401, LOCKED);
 
     if (req.method === 'POST') {
-      if (!['/api/task', '/api/email', '/api/dismiss'].includes(route)) return json(res, 404, { message: 'Not found' });
+      if (!['/api/task', '/api/email', '/api/dismiss', '/api/connect-vault', '/api/setup-assistant'].includes(route)) return json(res, 404, { message: 'Not found' });
       if (req.headers.origin !== `http://${req.headers.host}` || !matches(req.headers['x-oak-token'], token)) {
         return json(res, 403, { status: 'reload', message: 'The dashboard restarted. Reloading the page.' });
       }
       if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return json(res, 415, { message: 'Unsupported' });
       const body = await readJson(req);
       if (body.status) return json(res, body.status, { message: 'Bad request' });
+      if (route === '/api/setup-assistant') {
+        if (!key || cfg.allowSaves || pendingConnection) return json(res,403,{ok:false,message:'Use the unlocked read-only dashboard.'});
+        const {action,question,consent}=body.data;
+        if (!['diagnose','ask'].includes(action)) return json(res,400,{ok:false,message:'Unknown setup action.'});
+        if (action==='ask' && (consent!==true || typeof question!=='string' || !question.trim() || question.length>1500)) return json(res,400,{ok:false,message:'Enter a question and confirm the Claude data-sharing notice.'});
+        if (setupBusy || (action==='ask' && Date.now()-lastClaude<10000)) return json(res,429,{ok:false,message:'A check is running or Claude is cooling down.'});
+        setupBusy=true;
+        try {
+          const report=await diagnose(cfg);
+          if(action==='diagnose')return json(res,200,{ok:true,report});
+          lastClaude=Date.now();
+          try {return json(res,200,{ok:true,report,advice:await askClaude(question,report)});}
+          catch {return json(res,200,{ok:false,report,message:'Claude is unavailable. Check API authorization, model and billing; local checks still work.'});}
+        } finally {setupBusy=false;}
+      }
+      if (route === '/api/connect-vault') {
+        if (!key || cfg.allowSaves) return json(res, 403, { ok: false, message: 'Connection setup requires the unlocked, read-only dashboard.' });
+        if (pendingConnection) return json(res, 409, { ok: false, message: 'A connection is already saved. Restart the dashboard.' });
+        try {
+          connectVault(cfg, body.data.vaultPath);
+          pendingConnection = true;
+          if (restart) res.once('finish', restart);
+          return json(res, 200, { ok: true, restarting: !!restart, message: restart ? 'Vault settings saved. The dashboard will restart in read-only mode.' : 'Vault settings saved. Restart the computer to apply them.' });
+        } catch (err) {
+          const message = err.code ? 'Could not save connection settings. Nothing was sent to a provider.' : err.message;
+          return json(res, 400, { ok: false, message });
+        }
+      }
       if (!writer) return json(res, 200, { ok: false, status: 'readonly', message: 'Saving is off.' });
       if (route === '/api/dismiss') { await writer.dismissReverted(); dirty = true; return json(res, 200, { ok: true, status: 'saved', message: 'Cleared.' }); }
       const { rel, line, raw, done, from, to } = body.data;
@@ -204,7 +237,7 @@ function createApp(cfg, { log = () => {} } = {}) {
     else if (route === '/meetings') page = pages.meetingsPage(ctx, q);
     else if (route === '/feedback') page = pages.feedbackPage(ctx, VERSION, q.get('from'));
     else if (route === '/emails') page = pages.emailsPage(ctx);
-    else if (route === '/settings') page = pages.settingsPage(ctx, { version: VERSION, backupDir: path.join(cfg.dataDir, 'backups') });
+    else if (route === '/settings') page = pages.settingsPage(ctx, { version: VERSION, backupDir: path.join(cfg.backupDataDir || cfg.dataDir, 'backups') });
     // A job or note page that is open while the vault goes away must not claim it was removed.
     else if (!state.snap.available && (route === '/note' || route === '/job')) page = pages.missingVaultPage(ctx);
     else if (route === '/note') page = pages.notePage(ctx, q.get('rel'));

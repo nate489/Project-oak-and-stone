@@ -1,0 +1,22 @@
+OAK & STONE — WINDOWS TEST SETUP (RC6)
+
+1. Download the ZIP from the authorized private GitHub branch.
+2. Right-click the ZIP and choose Extract All.
+3. Open the extracted folder and double-click START HERE - Install Dashboard.bat.
+4. Choose demo (2) for testing without company files; choose your employee.
+5. The dashboard opens automatically. Settings > Connections connects the actual company vault later.
+
+First run needs internet access to nodejs.org. Setup downloads the pinned Node.js 24.24.0 x64
+runtime, verifies SHA-256 of both archive and executable against the official December 9, 2026
+release, and stages the runtime before starting the application installer. It does not install
+Node system-wide or require npm, Obsidian, OneDrive or Claude. Windows x64 only.
+Do not disable antivirus or Windows protections if blocked. Report the exact error.
+
+Already have an installed dashboard? Use Install to keep settings or type C to change them.
+For company delivery, use the clean allowlisted package builder, not the private repository ZIP:
+the repository can contain unrelated project files. This is a test branch, not a customer release.
+The offline bundle has not been built here. Claude needs a separate API key/model; OneDrive
+sign-in and sync verification remain separate. Saving stays off for demo and newly connected vaults.
+Automatic network application updates are not yet implemented.
+
+Official runtime checksums: https://nodejs.org/en/blog/release/v24.24.0

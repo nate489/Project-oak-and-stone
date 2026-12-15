@@ -45,7 +45,7 @@ function layout(ctx, { title, nav, body, always = false }) {
 <nav class="tabs" aria-label="Main">${link('desk', '/', 'My Desk')}${link('calendar', '/calendar', 'Calendar')}${link('meetings', '/meetings', 'Meetings')}
 <a href="${url('/emails', filters)}" class="${nav === 'emails' ? 'on' : ''}">${icon('emails')}Emails${waiting ? html` <span class="count">${waiting}</span>` : ''}</a></nav>
 <main id="content" tabindex="-1">
-${cfg.allowSaves ? '' : html`<p class="banner">View only. Ticking items and changing email status is turned off on this computer.</p>`}
+${cfg.demoMode ? html`<p class="banner">DEMO MODE — Fictional sample data. No customer vault connected. Saving is disabled.</p>` : cfg.allowSaves ? '' : html`<p class="banner">View only. Ticking items and changing email status is turned off on this computer.</p>`}
 ${ctx.reverted.length ? html`<p class="banner alert">A change saved here has since been changed back. <a href="/settings">See which</a>.</p>` : ''}
 ${snap.conflicts.length ? html`<p class="banner alert">${plural(snap.conflicts.length, 'conflicting copy', 'conflicting copies')} found in the vault. Saving on those notes is paused. <a href="/settings">See which</a>.</p>` : ''}
 ${snap.available || always ? body : html`<section class="panel"><h1>The dashboard cannot find the vault</h1>
@@ -312,8 +312,24 @@ function settingsPage(ctx, info) {
 ${row('This computer is used by', cfg.employee || 'Not set')}${row('Vault folder', cfg.vaultPath || 'Not set')}
 ${row('Vault', snap.available ? 'Found and readable' : 'Not found')}${row('Last read', when(snap.scannedAt))}
 ${row('Jobs', String(snap.jobs.length))}${row('Saving', cfg.allowSaves ? 'On' : 'Off (view only)')}
-${row('Claude', 'Use your Claude app. The dashboard has no built-in chat and sends nothing to Claude.')}
+
 ${row('Version', info.version)}${row('Backups of changed notes', info.backupDir)}</dl></section>
+<section class="panel"><h2>Setup assistant</h2>
+<p>Check common local folders for a company vault without changing any files.</p>
+${cfg.requireKey && !cfg.allowSaves ? html`<p><button type="button" class="btn" data-setup-check>Check this computer</button></p>
+<label for="setup-question">Ask Claude about setup</label><textarea id="setup-question" rows="3" maxlength="1500" placeholder="How can I connect my vault?"></textarea>
+<p><label><input type="checkbox" id="setup-consent"> Send my question and a limited diagnostic summary to Claude. Do not enter credentials, paths or customer information.</label></p>
+<p><button type="button" class="btn primary" data-setup-ask>Ask Claude</button></p>
+<p class="muted">API authorization and model must be configured separately by Green Automations. API charges may apply. Local checks do not require Claude.</p>
+<div id="setup-result" role="status" aria-live="polite"></div><div id="setup-candidates"></div>
+<p class="muted">Review any proposed folder and confirm in Connections. Claude cannot execute commands or modify files.</p>` : html`<p>Setup requires the unlocked read-only dashboard.</p>`}</section>
+<section class="panel"><h2>Connections</h2>
+<h3>Obsidian — ${cfg.demoMode ? 'Not connected (demo)' : snap.available ? 'Vault readable' : 'Vault unavailable'}</h3>
+<p>Open the existing company vault in Obsidian if you use it. The dashboard reads Markdown files from the same local folder, even without the Obsidian app.</p>
+<h3>OneDrive — sync not verified</h3><p>Sign in to the OneDrive desktop app, sync the company vault, and select Always keep on this device. Copy the full folder path from File Explorer or Finder. Both services use the same vault; there is no second copy.</p>
+${cfg.requireKey && !cfg.allowSaves ? html`<label for="connect-vault-path">Company vault folder path</label><textarea id="connect-vault-path" rows="2" maxlength="2048" placeholder="Paste the full local folder path"></textarea><p><button type="button" class="btn primary" data-connect-vault>Connect company vault</button></p><p class="muted">This saves your old settings and restarts the installed dashboard in read-only mode. It never moves or changes notes.</p>` : html`<p>Connection changes require the installed, read-only dashboard. Contact Green Automations if saving is enabled.</p>`}
+<h3>Claude — external account</h3><p>Sign in to your own Claude app or Claude Code. Give it access to this same company vault only through its own approved file-access setup. Dashboard questions use a copy-and-open handoff; no Claude account is authenticated by this dashboard.</p>
+<p><a href="https://claude.ai/" target="_blank" rel="noopener noreferrer" class="btn">Open Claude</a></p><p class="muted">Claude permissions, subscription and OneDrive synchronization must be verified separately. No provider passwords or API keys are stored here.</p></section>
 ${cfg.problems.length ? html`<section class="panel"><h2>Settings problems</h2><ul>${cfg.problems.map((p) => html`<li>${p}</li>`)}</ul></section>` : ''}
 ${ctx.reverted.length ? html`<section class="panel"><h2>Saved changes that were replaced</h2><p>Check these notes and redo the change if needed. A backup copy is kept. This also appears if someone changed it back on purpose.</p><button type="button" class="btn" data-dismiss>I have checked these</button><ul>${ctx.reverted.map((r) => html`<li>${r.rel} <span class="muted">(saved ${when(r.at)})</span></li>`)}</ul></section>` : ''}
 ${snap.conflicts.length ? html`<section class="panel"><h2>Conflicting copies</h2><p>Open both in Obsidian, keep the right one and delete the other. The dashboard never merges or deletes them.</p><ul>${snap.conflicts.map((c) => html`<li>${c.rel}</li>`)}</ul></section>` : ''}

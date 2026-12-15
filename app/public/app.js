@@ -141,7 +141,7 @@
   }
 
   document.addEventListener('click', async (event) => {
-    const el = event.target.closest('[data-task], [data-email], [data-copy], [data-ask], [data-dismiss], [data-feedback]');
+    const el = event.target.closest('[data-task], [data-email], [data-copy], [data-ask], [data-dismiss], [data-feedback], [data-connect-vault], [data-setup-check], [data-setup-ask]');
     if (!el || el.disabled) return;
     const spot = [...document.querySelectorAll('#content button')].indexOf(el);
     if (el.matches('[data-task]')) {
@@ -149,6 +149,35 @@
       await setTask({ rel: el.dataset.rel, line: Number(el.dataset.line), raw: el.dataset.raw }, el.dataset.done !== '1');
       el.disabled = false;
       keepPlace(spot);
+    } else if (el.matches('[data-setup-check], [data-setup-ask]')) {
+      const ask=el.matches('[data-setup-ask]');
+      const question=document.getElementById('setup-question').value.trim();
+      const consent=document.getElementById('setup-consent').checked;
+      if(ask&&(!question||!consent))return say('Enter a question and confirm the data-sharing notice.',{error:true});
+      el.disabled=true;
+      const out=await save('/api/setup-assistant',{action:ask?'ask':'diagnose',question:ask?question:undefined,consent:ask&&consent});
+      el.disabled=false;
+      const result=document.getElementById('setup-result'),list=document.getElementById('setup-candidates');
+      if(!result||!list)return;
+      list.replaceChildren();
+      if(!out.report){result.textContent=out.message||'Check failed.';return;}
+      const r=out.report;
+      result.textContent=(r.demoMode?'Demo mode. ':'')+(r.currentVaultReadable?'Current folder readable. ':'Current folder unavailable. ')+(r.oneDriveFolderDetected?'OneDrive folder detected; sync not verified. ':'No OneDrive folder detected in common locations. ')+r.candidates.length+' candidate(s) found. '+(out.advice?.answer||out.message||'Review the folder before connecting.');
+      for(const c of r.candidates){
+        const p=document.createElement('p'),b=document.createElement('button');
+        b.type='button';b.className='btn';b.textContent=(out.advice?.candidateId===c.id?'Review suggested folder: ':'Review folder: ')+c.path;
+        b.addEventListener('click',()=>{const box=document.getElementById('connect-vault-path');if(box){box.value=c.path;box.focus();box.scrollIntoView({block:'center'});}});
+        p.append(b);list.append(p);
+      }
+    } else if (el.matches('[data-connect-vault]')) {
+      const box = document.getElementById('connect-vault-path');
+      const vaultPath = box.value.trim();
+      if (!vaultPath) { box.focus(); return say('Paste the full company vault folder path.', { error: true }); }
+      if (!confirm('Connect this company folder and keep saving disabled?')) return;
+      el.disabled = true;
+      const out = await save('/api/connect-vault', { vaultPath });
+      say(out.message, { error: !out.ok });
+      if (!out.ok) el.disabled = false;
     } else if (el.matches('[data-feedback]')) {
       const box = document.getElementById('feedback');
       const message = box.value.trim();

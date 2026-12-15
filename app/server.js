@@ -7,7 +7,8 @@ const { createLogger } = require('./lib/log');
 
 const cfg = loadConfig(process.argv[2]);
 const log = createLogger(cfg.dataDir);
-const app = createApp(cfg, { log });
+const restart = process.send ? () => setTimeout(() => app.close().then(() => process.exit(0)), 500) : null;
+const app = createApp(cfg, { log, restart });
 
 app.server.on('error', (err) => {
   log(err.code === 'EADDRINUSE' ? `port ${cfg.port} is already in use` : `server error ${err.code}`);

@@ -26,6 +26,9 @@ crash and checks every 5 minutes that it is running.
 | Settings, backups, logs | `%LOCALAPPDATA%\OakStoneDashboard` | `~/Library/Application Support/OakStoneDashboard` |
 | Autostart | Startup shortcut + scheduled task "Oak and Stone Dashboard" (runs on battery) | LaunchAgent `com.greenautomations.oakstone` |
 
+## Setup assistant (draft)
+Settings > Setup assistant can check common local folders for a compatible vault. It only suggests candidates; choose and confirm the existing connection action to apply. Optional Claude requests use the official Messages API, requiring ANTHROPIC_API_KEY and OAK_CLAUDE_MODEL in the dashboard service environment (ANTHROPIC_WORKSPACE_ID if needed). Keep keys outside Git and browser code; do not put them in config.json. Explicit consent is required each time. Only the typed question and diagnostic booleans/candidate IDs are sent, not discovered paths or note contents; do not type secrets or customer data. No command execution or automatic writes. Claude subscription alone does not configure this API. Check real Windows operation and API billing before delivery.
+
 ## Connect services later
 Install in demo mode first. Open Settings and health > Connections. Sign into OneDrive separately, make the company vault available offline, paste its full local folder path and choose Connect company vault. The same folder can be opened in Obsidian. The installed watchdog restarts the dashboard after configuration is saved; otherwise restart the computer. Previous settings are preserved, saving stays off and new backup storage is scoped to the selected vault. Claude uses its existing copy-and-open handoff: sign in separately and grant access to the vault through Claude's own approved file access. This is not a Claude login or an embedded chatbot. OneDrive sync state is not verified. No provider credentials are collected.
 

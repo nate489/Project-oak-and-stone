@@ -314,6 +314,15 @@ ${row('Vault', snap.available ? 'Found and readable' : 'Not found')}${row('Last 
 ${row('Jobs', String(snap.jobs.length))}${row('Saving', cfg.allowSaves ? 'On' : 'Off (view only)')}
 
 ${row('Version', info.version)}${row('Backups of changed notes', info.backupDir)}</dl></section>
+<section class="panel"><h2>Setup assistant</h2>
+<p>Check common local folders for a company vault without changing any files.</p>
+${cfg.requireKey && !cfg.allowSaves ? html`<p><button type="button" class="btn" data-setup-check>Check this computer</button></p>
+<label for="setup-question">Ask Claude about setup</label><textarea id="setup-question" rows="3" maxlength="1500" placeholder="How can I connect my vault?"></textarea>
+<p><label><input type="checkbox" id="setup-consent"> Send my question and a limited diagnostic summary to Claude. Do not enter credentials, paths or customer information.</label></p>
+<p><button type="button" class="btn primary" data-setup-ask>Ask Claude</button></p>
+<p class="muted">API authorization and model must be configured separately by Green Automations. API charges may apply. Local checks do not require Claude.</p>
+<div id="setup-result" role="status" aria-live="polite"></div><div id="setup-candidates"></div>
+<p class="muted">Review any proposed folder and confirm in Connections. Claude cannot execute commands or modify files.</p>` : html`<p>Setup requires the unlocked read-only dashboard.</p>`}</section>
 <section class="panel"><h2>Connections</h2>
 <h3>Obsidian — ${cfg.demoMode ? 'Not connected (demo)' : snap.available ? 'Vault readable' : 'Vault unavailable'}</h3>
 <p>Open the existing company vault in Obsidian if you use it. The dashboard reads Markdown files from the same local folder, even without the Obsidian app.</p>

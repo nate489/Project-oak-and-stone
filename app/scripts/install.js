@@ -10,6 +10,7 @@ const readline = require('readline');
 const { execFileSync, spawn } = require('child_process');
 const { loadConfig, DEFAULTS } = require('../lib/config');
 const { verify, manifest, FILES } = require('./release');
+const { validVault, selectSettings } = require('./demo-vault');
 
 const LABEL = 'com.greenautomations.oakstone';
 const TASK = 'Oak and Stone Dashboard';
@@ -147,15 +148,14 @@ function startUp(platform, p, node, run, launch) {
   }
 }
 
-function install({ source, vaultPath, employee, home = os.homedir(), platform = process.platform, activate = true, node = process.execPath, run = runPowershell, launch = launchDirect }) {
+function install({ source, vaultPath, employee, demoMode = false, changeSettings = false, home = os.homedir(), platform = process.platform, activate = true, node = process.execPath, run = runPowershell, launch = launchDirect }) {
   const p = paths(home, platform);
   const config = path.join(p.data, 'config.json');
   const damaged = fs.existsSync(config) && !readSettings(config);
   const fresh = damaged || !fs.existsSync(config);
   if (damaged && !vaultPath) throw new Error('The settings file cannot be read. Run Install to choose the vault folder and person again.');
-  if (fresh) {
-    const looksRight = vaultPath && ['Jobs', 'Calendar'].every((d) => fs.existsSync(path.join(vaultPath, d)));
-    if (!looksRight) throw new Error('That folder does not look like the vault. Choose "1. Oak & Stone Vault" (it contains Jobs and Calendar).');
+  if ((fresh || changeSettings) && !validVault(vaultPath)) {
+    throw new Error('That folder does not look like the vault. Choose "1. Oak & Stone Vault" (it contains Jobs and Calendar), or use demo setup.');
   }
   if (!['package.json', 'server.js', 'scripts'].every((f) => fs.existsSync(path.join(source, f)))) {
     throw new Error('That folder is not a dashboard update. Choose the "app" folder from Green Automations.');
@@ -203,9 +203,16 @@ function install({ source, vaultPath, employee, home = os.homedir(), platform = 
   }
   if (fresh) {
     writeWhole(config, JSON.stringify({
-      vaultPath, port: DEFAULTS.port, employee, allowSaves: false, timeZone: DEFAULTS.timeZone,
+      vaultPath, port: DEFAULTS.port, employee, demoMode, allowSaves: false, timeZone: DEFAULTS.timeZone,
       requireKey: true, employees: DEFAULTS.employees, nameAliases: DEFAULTS.nameAliases, computerNames: [os.hostname()],
     }, null, 2));
+  } else if (changeSettings) {
+    const current = readSettings(config);
+    // Keep the prior configuration before switching vaults. Never enable writes on a newly chosen vault.
+    const saved = fs.mkdtempSync(path.join(p.data, 'previous-settings-'));
+    fs.copyFileSync(config, path.join(saved, 'config.json'));
+    writeWhole(config, JSON.stringify({ ...current, vaultPath, employee, demoMode, allowSaves: false,
+      ...(demoMode ? { employees: DEFAULTS.employees, nameAliases: DEFAULTS.nameAliases } : {}) }, null, 2));
   }
   const { port } = loadConfig(config);
   for (const f of autostartFiles(platform, { launcher: path.join(p.root, 'launch.js'), node, config, home, desktop: realDesktop(platform, run) })) {
@@ -277,11 +284,7 @@ const question = (text) => new Promise((resolve) => {
 });
 
 async function askSettings() {
-  console.log('Choose the vault folder in the window that opens...');
-  const vaultPath = chooseFolder('Choose the folder 1. Oak & Stone Vault');
-  const employee = { 1: 'Amos', 2: 'Zack' }[await question('Who uses this computer? Type 1 for Amos, 2 for Zack: ')];
-  if (!employee) throw new Error('Please run the installer again and type 1 or 2.');
-  return { vaultPath, employee };
+  return selectSettings(paths(os.homedir(), process.platform).data, { ask: question, pick: chooseFolder });
 }
 
 /** Confirms our own dashboard answers, not another program using the same port. */
@@ -317,11 +320,11 @@ async function main() {
   } else if (!readSettings(config)) {
     if (fs.existsSync(config)) console.log('The settings file cannot be read, so please choose the settings again.');
     settings = await askSettings();
-  } else if (/^c/i.test(await question('Press Return to keep your settings, or type C to change the vault folder or person: '))) {
-    settings = await askSettings();
-    const current = readSettings(config);
-    if (!fs.existsSync(path.join(settings.vaultPath || '.', 'Jobs'))) throw new Error('That folder does not look like the vault.');
-    writeWhole(config, JSON.stringify({ ...current, ...settings }, null, 2));
+  } else if (!validVault(readSettings(config).vaultPath)) {
+    console.log('The saved vault is unavailable. Choose a company vault or demo setup.');
+    settings = { ...await askSettings(), changeSettings: true };
+  } else if (/^c/i.test(await question('Press Return to keep your settings, or type C to change the vault, person, or demo mode: '))) {
+    settings = { ...await askSettings(), changeSettings: true };
   }
   const done = install({ source, ...settings });
   await finish(done);

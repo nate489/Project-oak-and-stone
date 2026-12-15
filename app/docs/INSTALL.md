@@ -11,7 +11,7 @@ supervised first install and tick off [RELEASE.md](RELEASE.md).
 
 ## Install
 Open `installers/Install (Windows).bat` or `installers/Install (Mac).command`.
-Choose the vault folder, then type 1 (Amos) or 2 (Zack).
+Choose setup 1 for the existing company vault or 2 for a read-only demo with fictional jobs, notes, emails and calendar events. Select employee 1 (Amos) or 2 (Zack). Only company setup asks for a folder. Demo setup creates a new local sample vault; Obsidian and OneDrive are not needed. For an existing installation press C to change setup. Previous settings are backed up before switching and saving stays disabled. Demo mode blocks Restore and uses separate backup storage.
 
 The system may warn about a downloaded script. Approve that one file when asked (Windows: *More
 info → Run anyway*; Mac: *System Settings → Privacy & Security → Open Anyway*). Do not turn any

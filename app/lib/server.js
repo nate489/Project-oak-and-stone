@@ -59,7 +59,7 @@ function createApp(cfg, { log = () => {} } = {}) {
   const vault = createVault(cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), { computerNames: cfg.computerNames });
   let writer;
   try {
-    writer = createWriter({ root: cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), dataDir: cfg.dataDir, allowSaves: cfg.allowSaves && !!cfg.vaultPath, quietMs: cfg.quietSeconds * 1000, computer: cfg.employee, computerNames: cfg.computerNames });
+    writer = createWriter({ root: cfg.vaultPath || path.join(cfg.dataDir, 'no-vault-set'), dataDir: cfg.demoMode ? path.join(cfg.dataDir, 'demo-backups') : cfg.dataDir, allowSaves: cfg.allowSaves && !!cfg.vaultPath, quietMs: cfg.quietSeconds * 1000, computer: cfg.employee, computerNames: cfg.computerNames });
   } catch (err) {
     cfg = { ...cfg, allowSaves: false, problems: [...cfg.problems, err.message] };
     writer = null;
@@ -204,7 +204,7 @@ function createApp(cfg, { log = () => {} } = {}) {
     else if (route === '/meetings') page = pages.meetingsPage(ctx, q);
     else if (route === '/feedback') page = pages.feedbackPage(ctx, VERSION, q.get('from'));
     else if (route === '/emails') page = pages.emailsPage(ctx);
-    else if (route === '/settings') page = pages.settingsPage(ctx, { version: VERSION, backupDir: path.join(cfg.dataDir, 'backups') });
+    else if (route === '/settings') page = pages.settingsPage(ctx, { version: VERSION, backupDir: cfg.demoMode ? path.join(cfg.dataDir, 'demo-backups', 'backups') : path.join(cfg.dataDir, 'backups') });
     // A job or note page that is open while the vault goes away must not claim it was removed.
     else if (!state.snap.available && (route === '/note' || route === '/job')) page = pages.missingVaultPage(ctx);
     else if (route === '/note') page = pages.notePage(ctx, q.get('rel'));

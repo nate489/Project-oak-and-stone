@@ -39,6 +39,11 @@ function loadConfig(file = process.env.OAKSTONE_CONFIG || path.join(defaultDataD
     if (typeof raw.allowSaves === 'boolean') cfg.allowSaves = raw.allowSaves;
     else problems.push('"allowSaves" must be true or false. Saving is off.');
   }
+  cfg.demoMode = raw.demoMode === true;
+  if (cfg.demoMode) {
+    cfg.allowSaves = false;
+    cfg.requireKey = true;
+  }
   if (raw.openAtSignIn !== undefined) {
     if (typeof raw.openAtSignIn === 'boolean') cfg.openAtSignIn = raw.openAtSignIn;
     else problems.push('"openAtSignIn" must be true or false. It stays on.');

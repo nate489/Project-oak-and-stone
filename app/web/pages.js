@@ -45,7 +45,7 @@ function layout(ctx, { title, nav, body, always = false }) {
 <nav class="tabs" aria-label="Main">${link('desk', '/', 'My Desk')}${link('calendar', '/calendar', 'Calendar')}${link('meetings', '/meetings', 'Meetings')}
 <a href="${url('/emails', filters)}" class="${nav === 'emails' ? 'on' : ''}">${icon('emails')}Emails${waiting ? html` <span class="count">${waiting}</span>` : ''}</a></nav>
 <main id="content" tabindex="-1">
-${cfg.allowSaves ? '' : html`<p class="banner">View only. Ticking items and changing email status is turned off on this computer.</p>`}
+${cfg.demoMode ? html`<p class="banner">DEMO MODE — Fictional sample data. No customer vault connected. Saving is disabled.</p>` : cfg.allowSaves ? '' : html`<p class="banner">View only. Ticking items and changing email status is turned off on this computer.</p>`}
 ${ctx.reverted.length ? html`<p class="banner alert">A change saved here has since been changed back. <a href="/settings">See which</a>.</p>` : ''}
 ${snap.conflicts.length ? html`<p class="banner alert">${plural(snap.conflicts.length, 'conflicting copy', 'conflicting copies')} found in the vault. Saving on those notes is paused. <a href="/settings">See which</a>.</p>` : ''}
 ${snap.available || always ? body : html`<section class="panel"><h1>The dashboard cannot find the vault</h1>

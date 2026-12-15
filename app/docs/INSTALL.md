@@ -5,7 +5,7 @@ supervised first install and tick off [RELEASE.md](RELEASE.md).
 
 ## Before you start
 1. Confirm whether the computer runs Windows or macOS.
-2. Install **Node.js LTS** from nodejs.org (Windows may ask for an administrator).
+2. Windows: use the complete portable Windows x64 package when available (see [PORTABLE_WINDOWS.md](PORTABLE_WINDOWS.md)); no separate Node install is needed for that package. The unpackaged developer copy and macOS still require supported Node.js LTS.
 3. In OneDrive, right-click `1. Oak & Stone Vault` → **Always keep on this device**.
 4. Copy this `app` folder to the computer.
 

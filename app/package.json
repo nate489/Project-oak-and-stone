@@ -1,6 +1,6 @@
 {
   "name": "oak-stone-dashboard",
-  "version": "1.0.0-rc.5",
+  "version": "1.0.0-rc.6",
   "private": true,
   "description": "Local job dashboard for Oak & Stone Construction",
   "engines": { "node": ">=20" },

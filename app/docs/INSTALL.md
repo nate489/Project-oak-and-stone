@@ -3,6 +3,9 @@
 Not yet run on a Windows computer, on a real OneDrive folder, or with real autostart. Do a
 supervised first install and tick off [RELEASE.md](RELEASE.md).
 
+## Fast Windows test setup (RC6)
+Extract the entire authorized private source ZIP and double-click `START HERE - Install Dashboard.bat` at its root. The launcher automatically obtains the pinned official Windows x64 Node runtime and verifies the archive and executable SHA-256. It needs internet on the first run; no separate Node install or administrator access is intended. Choose demo setup if no vault is available. Do not distribute the source ZIP to customers; use the allowlisted package builder for delivery. This shortcut is pending Windows acceptance testing.
+
 ## Before you start
 1. Confirm whether the computer runs Windows or macOS.
 2. Windows: use the complete portable Windows x64 package when available (see [PORTABLE_WINDOWS.md](PORTABLE_WINDOWS.md)); no separate Node install is needed for that package. The unpackaged developer copy and macOS still require supported Node.js LTS.

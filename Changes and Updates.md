@@ -121,3 +121,38 @@ No new defects found.
 **Pass log:** (1) tests, drills, ID reproductions; (2) stress runs and fix-specific checks (lock, retention, temp cleanup, revert); (3) hostile fuzz seeds 7–9, r3, XSS/version probes → clean; (4) re-read changed modules (lock, revert, refresh, ping) → clean. Two consecutive clean passes.
 
 Testing auto update
+
+## Windows run and click-through — Claude (Sonnet 5.5), 2026-12-15 | source `3609069` (branch `done-installed`, 1.0.0-rc.6)
+Owner's test PC (Windows 11, bundled Node 24), synthetic data only, isolated copies. No app code changed.
+
+**Owner decisions**
+- Focus is the dashboard itself and making it solid. The customer PC is updated **in person**; do not build remote or auto update for the customer.
+
+**Test PC setup (outside this repo)**
+- `done-installed` auto-installs on the owner's test PC within about 5 minutes of a push (task "Oak and Stone Auto Update", scripts in `%USERPROFILE%\OakStoneAutoUpdate`). Treat that branch as live for that PC and push unfinished work elsewhere. End-to-end update verified once (commit `3609069`). Failed-update cases of those scripts are NOT tested (testing stopped at the owner's request).
+- RC6 demo install from the source ZIP worked on this PC (install, start, shortcuts, scheduled task).
+
+**Project tests (`node --test`)**: 175 tests, 166 pass, 4 fail, 5 skipped (skips not reviewed).
+- `sprint.test.js` OAK-016 and OAK-023 fail because of test setup, not the app: `loadConfig` sets `backupDataDir` to a folder that contains the vault, the writer refuses it and saving turns off. Passing `backupDataDir` outside the vault to `createApp` made both pass (not committed).
+- `reading.test.js` "symbolic links..." and `writeback.test.js` "a linked folder or file..." fail with `EPERM` creating symlinks without admin rights. **Link protection is unverified on Windows.**
+
+**QC tools on Windows**
+- chaos: all lines PASS except "folder read-only" (status `saved`): Windows ignores the read-only mode on a folder, so the drill does not apply. 60 kills during saving: note always whole, 4 temp files left.
+- r3 (600 saved, 0 bad), attack (all refused, vault unchanged), states, redos, leak (9.6 MB, flat), rehearse (all 10 steps): OK.
+- `fuzz.js` cannot run on Windows: it creates file names containing `<`, `"`. With those names changed in a scratch copy, seeds 101 / 999 / 313131 / 141421 / 271828: 900 pages each, 0 problems, DAMAGED 0.
+
+**Extra stress**
+- 100 different to-dos ticked at once and unticked at once: all saved, note intact. Same box 50 times at once: 1 `saved`, 49 `already`. One box flipped 300 times: all saved. Junk save requests refused, note intact, 0 temp files.
+- Bursts: up to 200 simultaneous new connections all answered; at 300 and 500, 233 answered and the rest `ECONNREFUSED`; server fine afterwards. Far above two users; no action needed.
+
+**Browser click-through** (test copy, saving on): 150 linked pages with no errors; tick, undo, Deny, Mark as sent, Move back to pending, meeting search, job tabs OK; main pages have no sideways scroll at 375 px.
+
+**Open polish / to check**
+| Item | Note |
+|---|---|
+| Copy text | Showed "Could not copy" in the embedded test browser. Not confirmed in a normal browser; check on the installed dashboard. |
+| Wrong address | Bare "Not found" page with no link back. |
+| Meetings date filter | "From" after "To" only says "Nothing matches". |
+| Phone width | Emails tab wraps to a second line. |
+
+Not covered: keyboard-only use, 200% zoom, real company files, OneDrive, two computers (OAK-006/007 still blocked; keep saves off).

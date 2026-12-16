@@ -66,7 +66,7 @@ const report = (name, ok, extra = '') => console.log(ok ? 'PASS' : 'FAIL', name,
     const good = fs.readFileSync(path.join(data, 'config.json'));
     fs.writeFileSync(path.join(data, 'config.json'), '{ broken');
     sup = start();
-    const onDefault = await sleep(1500);
+    await sleep(1500);
     report('broken settings file: watchdog stays alive', sup.exitCode === null);
     process.kill(sup.pid, 'SIGTERM'); await sleep(1000);
     fs.writeFileSync(path.join(data, 'config.json'), good);

@@ -1,18 +1,24 @@
 # Oak & Stone Dashboard
 
-## Download and install (Windows x64)
+## Install for testing (Windows x64)
 
-[Download dashboard test installer (ZIP)](https://github.com/nate489/Project-oak-and-stone/archive/refs/heads/ready-to-install.zip)
+**[Download the test installer (ZIP)](https://github.com/nate489/Project-oak-and-stone/archive/refs/heads/ready-to-install.zip)**
 
-1. Download and **Extract All**.
-2. Double-click **START HERE - Install Dashboard.bat**.
-3. Choose **2 — Demo** to test without company files, then select your employee.
-4. Open the desktop dashboard icon. Connect the company vault later under **Settings > Connections**.
+1. Right-click the ZIP and choose **Extract All**.
+2. In the extracted folder, double-click **START HERE - Install Dashboard.bat**.
+3. Type **2** for the demo (made-up jobs, no company files), then pick the person.
+4. The dashboard opens. After that, use the **Oak & Stone Dashboard** icon on the desktop.
 
-Internet is required for the first setup; Node.js is prepared automatically. No separate Node.js, Obsidian, OneDrive or Claude installation is needed for demo mode. Do not disable security protections.
+The first setup needs internet: it downloads the official Node.js 24.24.0 and checks it before
+installing. Nothing else (Node.js, Obsidian, OneDrive, Claude) needs installing for the demo.
+Connect the company vault later under **Settings > Connections**. Saving stays off.
 
-**Test candidate RC7:** requires Windows acceptance testing before customer delivery. The private source ZIP is for authorized testing only; customer delivery must use the clean package. Automatic application updates are not yet implemented.
+Release candidate **1.0.0-rc.7**, for testing only. Updates are handed over in person (no automatic
+updates). If Windows or antivirus blocks a step, do not turn protection off; note the exact message.
 
-For the clean offline package, use a successful [validation and packaging run](https://github.com/nate489/Project-oak-and-stone/actions/workflows/ready-to-install.yml). The ZIP still needs Extract All. Do not use an older artifact if validation fails.
+The clean offline package (Node.js included, no download) is built by the
+[validation and packaging run](https://github.com/nate489/Project-oak-and-stone/actions/workflows/ready-to-install.yml)
+after tests pass on Windows, macOS and Linux. Use that package, not this source ZIP, for the customer.
 
-Developer resources: [source and tests](app), [release checklist](app/docs/RELEASE.md), [history](archive). Keep credentials and customer files out of GitHub.
+Developers: [source and tests](app), [install guide](app/docs/INSTALL.md),
+[release checklist](app/docs/RELEASE.md), [history](archive). Keep credentials and customer files out of GitHub.

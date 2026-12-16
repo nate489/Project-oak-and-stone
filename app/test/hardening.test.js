@@ -172,3 +172,22 @@ test('the desktop icon starts the dashboard directly if the service cannot be st
   await openDashboard({ configFile: config, browse: () => {}, kick: () => false, launch: () => { direct++; }, tries: 1 });
   assert.strictEqual(direct, 1);
 });
+
+test('closing while a vault read is still running leaves nothing watching, so the process can exit', () => {
+  const { spawnSync } = require('child_process');
+  const script = `
+    const fs = require('fs'), os = require('os'), path = require('path');
+    const { createApp } = require(${JSON.stringify(path.join(APP, 'lib/server'))});
+    const { loadConfig } = require(${JSON.stringify(path.join(APP, 'lib/config'))});
+    const { makeSampleVault } = require(${JSON.stringify(path.join(APP, 'sample/make-sample-vault'))});
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oak-'));
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), 'oak-'));
+    const file = path.join(dir, 'c.json');
+    fs.writeFileSync(file, JSON.stringify({ vaultPath: makeSampleVault(vault), port: 0 }));
+    const app = createApp(loadConfig(file, { allowAnyPort: true }));
+    const scan = app.snapshot(true);
+    app.close().then(() => scan).then(() => { for (const d of [dir, vault]) fs.rmSync(d, { recursive: true, force: true }); });`;
+  const r = spawnSync(process.execPath, ['-e', script], { timeout: 20000 });
+  assert.strictEqual(r.error, undefined, 'process did not exit after close');
+  assert.strictEqual(r.status, 0, String(r.stderr));
+});

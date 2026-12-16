@@ -45,10 +45,22 @@ function packageWindows({ source, node, sha256, license, output }) {
     fs.writeFileSync(path.join(runtime, 'sha256.txt'), sha256 + '\n');
     if (digest(path.join(runtime, 'node.exe')) !== sha256) throw new Error('Packaged runtime copy failed verification.');
     if (signed) verify(app, key);
-    fs.writeFileSync(path.join(stage, 'Install Dashboard (Windows).bat'),
-      '@echo off\r\n"%~dp0app\\installers\\Install (Windows).bat"\r\n');
-    fs.writeFileSync(path.join(stage, 'READ ME.txt'),
-      'Extract the entire package first. Open Install Dashboard (Windows).bat. No separate Node install is required. Only run packages received directly from Green Automations. For signed application updates, use the installed Update tool and choose the new app folder. Windows x64 only.\r\n');
+    // Same name as in the source download, so one set of instructions covers both.
+    fs.writeFileSync(path.join(stage, 'START HERE - Install Dashboard.bat'),
+      '@echo off\r\nsetlocal DisableDelayedExpansion\r\ncall "%~dp0app\\installers\\Install (Windows).bat"\r\nexit /b %ERRORLEVEL%\r\n');
+    fs.writeFileSync(path.join(stage, 'START HERE - Read me.txt'), [
+      'OAK & STONE DASHBOARD - WINDOWS x64',
+      '',
+      '1. Right-click the ZIP, choose Extract All.',
+      '2. In the extracted folder, double-click START HERE - Install Dashboard.bat.',
+      '3. Choose 1 for the company vault, or 2 for a demo with made-up jobs. Then choose the person.',
+      '4. The dashboard opens. Later, use the Oak & Stone Dashboard icon on the desktop.',
+      '',
+      'No internet or separate Node.js install is needed: the verified runtime is included.',
+      'Updates are handed over in person: run Update from the installed tools folder and choose the new app folder.',
+      'Only run packages received directly from Green Automations. Do not turn off antivirus or Windows protections.',
+      '',
+    ].join('\r\n'));
     fs.renameSync(stage, out);
     return out;
   } finally { fs.rmSync(stage, { recursive: true, force: true }); }

@@ -1,4 +1,8 @@
-# Test results — 2026-12-11
+# Test results
+
+**Latest (2026-12-16, 1.0.0-rc.7, Linux, Node 22.23.5):** `npm test` 186/186, five repeated runs clean; review drills passed except one chaos drill that cannot apply when run as root; sync-failure and backup drills passed. Details in `Changes and Updates.md`. Earlier results below.
+
+## 2026-12-11
 
 **Environment:** one Mac (Apple M4, Node 22.22.3), synthetic vault only.
 **Automated:** `npm test` → 139 passed, 0 failed (2026-12-13, after the review-log fixes; see `Changes and Updates.md`).

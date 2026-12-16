@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.js",
     "sample": "node sample/make-sample-vault.js",
-    "test": "node --test --test-timeout=60000",
+    "test": "node --require ./tools/isolate-tmp.js --test --test-timeout=60000",
     "bench": "node tools/bench.js"
   }
 }

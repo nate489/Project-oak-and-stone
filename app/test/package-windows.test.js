@@ -32,7 +32,7 @@ test('portable package is allowlisted, licensed and has a top-level launcher', (
   const out = packageWindows(f);
   assert.equal(digest(path.join(out, 'app/runtime/node.exe')), f.sha256);
   assert.equal(fs.readFileSync(path.join(out, 'app/runtime/LICENSE.txt'), 'utf8'), 'test license');
-  assert.ok(fs.existsSync(path.join(out, 'Install Dashboard (Windows).bat')));
+  assert.ok(fs.existsSync(path.join(out, 'START HERE - Install Dashboard.bat')));
   assert.equal(fs.existsSync(path.join(out, 'app/private-notes.md')), false);
   assert.equal(fs.existsSync(path.join(out, 'app/lib/.env')), false);
   assert.throws(() => packageWindows(f), /new output directory/);

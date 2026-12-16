@@ -402,7 +402,6 @@ test('choosing the wrong folder for an update gives a plain answer', () => {
 });
 
 // ---- Second review, round 1: what the vault guide allows must never silently disappear ----
-const { parseNote } = require('../lib/notes');
 const addLog = (root, name, items) => {
   const dir = path.join(root, 'Jobs', 'Active', fs.readdirSync(path.join(root, 'Jobs', 'Active'))[0], 'Logs');
   const file = path.join(dir, `${name}.md`);

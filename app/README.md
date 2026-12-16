@@ -1,11 +1,11 @@
-# Oak & Stone dashboard (release candidate 1.0.0-rc.1)
+# Oak & Stone dashboard (release candidate 1.0.0-rc.7)
 
 A local web page that shows the company's Obsidian vault: tasks, calendar, meeting notes, jobs
 and emails waiting for review. One copy runs on each person's computer. **Not approved for
 customer use yet** — see [docs/RELEASE.md](docs/RELEASE.md).
 
 - A **Feedback** button on every page opens an email to Green Automations; the person sends it.
-  Changes go back to them as a signed update (docs/INSTALL.md).
+  Changes go back to them as an update handed over in person (docs/INSTALL.md).
 - No cloud hosting, no database, no accounts, no paid services, no recorder, no built-in chat.
 - Reads the vault on the computer. Can tick a task and change an email's status, nothing else.
   Saving is **off** until someone turns it on.
@@ -26,7 +26,7 @@ Open http://127.0.0.1:3210. Tests: `npm test`. Speed check: `npm run bench`.
 
 ## Dependencies
 
-Node.js 20 or newer (tested on 22.22.3). No npm packages, so there is no lock file to audit and
+Node.js 20 or newer (tested on 22 and 24; the Windows package ships 24.24.0). No npm packages, so there is no lock file to audit and
 nothing is downloaded at install time.
 
 ## Documents

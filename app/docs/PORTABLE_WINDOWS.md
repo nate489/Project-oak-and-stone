@@ -1,4 +1,4 @@
-# Portable Windows package (draft)
+# Building the offline Windows package
 
 This change removes the separate Node installation for the packaged Windows x64 build. The
 repository itself remains a developer source tree, not a ready-to-run customer download.
@@ -16,7 +16,7 @@ repository itself remains a developer source tree, not a ready-to-run customer d
 3. Zip the entire output directory (do not zip the repository or vault). Share through a
    trusted private handoff. The package contains only allowlisted application files, launchers,
    the runtime and its license. No customer notes, settings, GitHub tokens or private key.
-4. Extract on a clean Windows x64 machine, double-click Install Dashboard (Windows).bat,
+4. Extract on a clean Windows x64 machine, double-click START HERE - Install Dashboard.bat,
    choose the vault and employee. Delete the extracted download after a successful install
    and verify the desktop icon, sign-in, restart, and installed tools still work.
 
@@ -26,6 +26,9 @@ successful install. Settings and vault are separate; rollback keeps previous run
 Uninstall intentionally leaves runtimes beside retained settings and backups, avoiding a
 Windows executable-in-use deletion. Runtime changes require a supervised trusted package
 install; the normal installed Update tool continues to use its installed runtime.
+
+GitHub does steps 1-3 by itself on every push to `ready-to-install`
+(`.github/workflows/ready-to-install.yml`): tests on Windows, macOS and Linux, then the package.
 
 ## Updates and trust
 

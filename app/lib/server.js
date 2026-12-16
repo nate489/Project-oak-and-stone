@@ -84,9 +84,10 @@ function createApp(cfg, { log = () => {}, restart = null } = {}) {
   let dirty = true;
   let watcher = null;
   let timer = null;
+  let closed = false;
 
   function watch() {
-    if (watcher || !cfg.vaultPath) return;
+    if (closed || watcher || !cfg.vaultPath) return;
     try {
       watcher = fs.watch(cfg.vaultPath, { recursive: true }, () => {
         clearTimeout(timer);
@@ -257,6 +258,7 @@ function createApp(cfg, { log = () => {}, restart = null } = {}) {
   server.headersTimeout = 10000;
 
   function close() {
+    closed = true; // a scan still running must not start a new watcher after this
     if (watcher) watcher.close();
     watcher = null;
     clearTimeout(timer);

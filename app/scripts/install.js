@@ -311,7 +311,13 @@ async function main() {
   if (Number(process.versions.node.split('.')[0]) < 20) throw new Error('Node.js 20 or newer is needed. Install the LTS version from nodejs.org.');
   const command = process.argv[2] || 'install';
   if (command === 'rollback') {
-    console.log(`Now using version ${rollback()}.`);
+    const version = rollback();
+    const config = path.join(paths(os.homedir(), process.platform).data, 'config.json');
+    // Same check as after an install: our own dashboard, this exact version, proven with the key.
+    if (!(await answering(loadConfig(config).port, version, 20, config))) {
+      throw new Error(`Switched to version ${version}, but could not confirm it is running (it may still be starting, or be too old to answer this check). Open the desktop icon; if the dashboard does not open, restart the computer and tell Green Automations (logs are in ${path.dirname(config)}).`);
+    }
+    console.log(`Now using version ${version}. It is running.`);
     return;
   }
   if (command === 'uninstall') {

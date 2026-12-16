@@ -1,6 +1,4 @@
 'use strict';
-const fs = require('fs');
-const path = require('path');
 const { loadConfig } = require('./lib/config');
 const { createApp } = require('./lib/server');
 const { createLogger } = require('./lib/log');

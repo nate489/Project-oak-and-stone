@@ -207,3 +207,31 @@ Verified on the code fetched back from main: `npm test` 168/168, owner and emplo
 
 ## RC7 consolidation — December 16
 Transferred the approved calendar/email fixes and their regression tests into ready-to-install, preserved RC6 setup and connections, strengthened installer service identity check, and added a test-gated offline package workflow. Pending fresh CI and real Windows acceptance.
+
+## Final checklist pass — Claude (Opus 5.5), 2026-12-16 | base `ac4b4c3` (ready-to-install, 1.0.0-rc.7)
+Linux container, Node 22.23.5, synthetic data only. Not pushed by Claude; Nate pushes by hand.
+
+**Fixed**
+- `test/hardening.test.js` hung for 60 s and was cancelled on Linux: a vault read that finished after `close()` started a new folder watcher, which kept the process alive. `lib/server.js` no longer watches after close. New regression test fails without the fix.
+- OAK-041: each `npm test` left about 300 temporary folders. `tools/isolate-tmp.js` (loaded by `npm test`) gives every test process its own temp folder and removes it. 5 runs: temp folder count unchanged.
+- Independent review (separate AI reviewer, read-only): no blockers; its wording, `setlocal` and cleanup nits were applied.
+- Roll back now confirms the version it switched to actually answers (same keyed health check as Install/Update).
+- Clean package launcher renamed to `START HERE - Install Dashboard.bat` (same as the source ZIP); its read-me no longer mentions signed updates.
+- Unused code removed (2 requires in `server.js`, 4 unused test/drill variables). ESLint (no-unused-vars, no-undef): clean.
+- `.gitattributes` keeps `.bat` files byte-exact (CRLF) and `.command` files LF.
+- Docs: README, START HERE read-me and INSTALL.md rewritten as one short path; superseded `docs/ci-test.yml` removed (the active workflow replaces it); `GA_INSTALLER_REFERENCE.md` (referred to a tool not on this branch) and `INSTALLER-HARDENING.md` moved to `archive/Installer notes/`.
+
+Note on older entries above: `app/docs/ci-test.yml` is gone; `.github/workflows/ready-to-install.yml` (tests on Windows, macOS, Linux, then the package) replaces it, which closes OAK-008's "not active" point once it runs green on GitHub.
+
+**Owner decision applied:** automatic application updates are not built. Updates stay manual, in person (decision of 2026-12-15).
+
+**Results**
+- `npm test`: 186/186 pass, 0 skipped on Linux (5 skip on Windows by design: SIGSTOP, symlink and Unix-socket cases). 5 repeated runs: all 186/186.
+- Drills: attack (all refused, vault unchanged), states OK, redos OK, r3 600 saved / 0 bad / 0 temp left, leak heap 9.2→10.3 MB over 6,000 requests, rehearse 10/10, fuzz seeds 101 / 7 / 20261216 (0 damaged, 300/300 parallel), chaos 18/19 (the "folder read-only" drill cannot apply when run as root, as on Windows).
+- New drills (in this pass only, not in `npm test`): sync failures 14/14 (empty/half-synced file, broken bytes, conflict copy, vault offline and back, sync write during save, note deleted); backups 30 saves → 30 backups, oldest restored byte-for-byte via the Restore tool, pre-restore copy kept.
+- Package: built from this tree with the official `node.exe` 24.24.0 (SHA-256 `48d18928…cb38e`, matching the pinned value, obtained from the Node.js npm build `node-win-x64@24.24.0`). Installed the package's app folder into a temporary home in demo mode: keyed health check passed, My Desk shows jobs, 0 save buttons, reinstall OK, rollback without an earlier version refused, uninstall keeps settings.
+- Branches: everything approved is in ready-to-install (main's OAK-036..039 included). `feature/usb-deployment`, `installer-update-hardening`, `windows-bundled-setup` hold earlier runtime approaches replaced by RC6's `runtime-windows.js`; not merged. The USB branch's customer welcome page is not included (no approval found).
+
+**Still open (measured, not fixed)**
+- Two dashboards ticking one note while another program appends to it every 7 ms: notes always whole, but 3–6% of the other program's lines were overwritten (the compare-to-rename gap in ARCHITECTURE.md). With edits every 2 s: 0 lost. Keep saves off (OAK-006).
+- Windows itself was not run here: installer, scheduled task, shortcuts and runtime download need tonight's test.

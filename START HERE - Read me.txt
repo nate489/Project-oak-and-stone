@@ -1,22 +1,19 @@
-OAK & STONE — WINDOWS TEST SETUP (RC6)
+OAK & STONE DASHBOARD - WINDOWS TEST SETUP (1.0.0-rc.7)
 
-1. Download the ZIP from the authorized private GitHub branch.
-2. Right-click the ZIP and choose Extract All.
-3. Open the extracted folder and double-click START HERE - Install Dashboard.bat.
-4. Choose demo (2) for testing without company files; choose your employee.
-5. The dashboard opens automatically. Settings > Connections connects the actual company vault later.
+1. Right-click the ZIP and choose Extract All.
+2. In the extracted folder, double-click START HERE - Install Dashboard.bat.
+3. Type 2 for the demo (made-up jobs, no company files), then pick the person.
+4. The dashboard opens. Later, use the Oak & Stone Dashboard icon on the desktop.
+5. To use the real company vault later: Settings > Connections. Saving stays off.
 
-First run needs internet access to nodejs.org. Setup downloads the pinned Node.js 24.24.0 x64
-runtime, verifies SHA-256 of both archive and executable against the official December 9, 2026
-release, and stages the runtime before starting the application installer. It does not install
-Node system-wide or require npm, Obsidian, OneDrive or Claude. Windows x64 only.
-Do not disable antivirus or Windows protections if blocked. Report the exact error.
+First setup needs internet. It downloads the official Node.js 24.24.0 for Windows x64, checks
+its SHA-256 fingerprint, and keeps it in your own user folder. No administrator rights, and
+nothing else to install (no Node.js, Obsidian, OneDrive or Claude) for the demo.
 
-Already have an installed dashboard? Use Install to keep settings or type C to change them.
-For company delivery, use the clean allowlisted package builder, not the private repository ZIP:
-the repository can contain unrelated project files. This is a test branch, not a customer release.
-The offline bundle has not been built here. Claude needs a separate API key/model; OneDrive
-sign-in and sync verification remain separate. Saving stays off for demo and newly connected vaults.
-Automatic network application updates are not yet implemented.
+Already installed? Run it again: press Return to keep your settings, or type C to change them.
 
-Official runtime checksums: https://nodejs.org/en/blog/release/v24.24.0
+If Windows or antivirus blocks a step, do not turn protection off. Note the exact message and
+tell Green Automations.
+
+This source ZIP is for testing. For the customer, use the clean package from the
+validation and packaging run on GitHub. Updates are handed over in person.

@@ -2,7 +2,7 @@
 
 ## Download and install (Windows x64)
 
-[Download dashboard test installer (ZIP)](https://github.com/nate489/Project-oak-and-stone/archive/refs/heads/done-installed.zip)
+[Download dashboard test installer (ZIP)](https://github.com/nate489/Project-oak-and-stone/archive/refs/heads/ready-to-install.zip)
 
 1. Download and **Extract All**.
 2. Double-click **START HERE - Install Dashboard.bat**.

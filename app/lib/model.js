@@ -37,7 +37,14 @@ function items(snap, cfg) {
 }
 
 const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.job.localeCompare(b.job) || a.text.localeCompare(b.text);
-const byWhen = (a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start);
+// Event notes write times as "9:00 AM", "9:00", "09:00" or "13:00:00": compare them as times. All-day first.
+function minutes(e) {
+  const m = /^\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?\s*$/.exec(e.allDay ? '' : e.start || '');
+  if (!m) return -1;
+  const h = (Number(m[1]) % (m[3] ? 12 : 24)) + (m[3] && /p/i.test(m[3]) ? 12 : 0);
+  return h * 60 + Number(m[2]);
+}
+const byWhen = (a, b) => a.date.localeCompare(b.date) || a.at - b.at || a.start.localeCompare(b.start);
 const newest = (a, b) => (b.date + b.time).localeCompare(a.date + a.time);
 
 function eventKind(title) {
@@ -50,7 +57,7 @@ function eventKind(title) {
 
 function events(snap, cfg, f) {
   return snap.events
-    .map((e) => ({ ...e, author: displayName(e.author, cfg), kind: eventKind(e.title), stage: stageOf(snap, e.job) }))
+    .map((e) => ({ ...e, author: displayName(e.author, cfg), kind: eventKind(e.title), stage: stageOf(snap, e.job), at: minutes(e) }))
     .filter((e) => jobMatches(e.job, e.stage, f) && (!f.person || same(e.author, f.person)))
     .sort(byWhen);
 }
@@ -78,6 +85,8 @@ function emailsFor(snap, cfg, f) {
     .sort((a, b) => b.created.localeCompare(a.created));
 }
 
+const firstOfEach = (list) => { const seen = new Set(); return list.filter((e) => !e.repeat || (!seen.has(e.rel) && seen.add(e.rel))); };
+
 function buildDesk(snap, cfg, f, today) {
   const open = openItems(snap, cfg, f);
   const weekEnd = addDays(today, 7);
@@ -88,7 +97,7 @@ function buildDesk(snap, cfg, f, today) {
     calls: open.filter((i) => i.call && !(i.due && i.due < today)), // an overdue call is under Overdue
     later: open.filter((i) => !i.call && (!i.due || i.due > weekEnd)),
     emails: emailsFor(snap, cfg, f).filter((e) => (e.status === 'pending' || e.status === 'approved') && live(e)),
-    events: events(snap, cfg, f).filter((e) => (e.endDate || e.date) >= today && live(e)).slice(0, 15),
+    events: firstOfEach(events(snap, cfg, f).filter((e) => (e.endDate || e.date) >= today && live(e))).slice(0, 15),
     meetings: logsFor(snap, cfg, f).filter((l) => l.type === 'meeting' && live(l) && !l.isCopy).slice(0, 10),
   };
 }
@@ -104,4 +113,4 @@ function search(snap, cfg, f, { q = '', type = 'meeting', from = '', to = '' } =
   });
 }
 
-module.exports = { buildDesk, search, events, openItems, items, logsFor, emailsFor, eventKind, displayName };
+module.exports = { firstOfEach, buildDesk, search, events, openItems, items, logsFor, emailsFor, eventKind, displayName };

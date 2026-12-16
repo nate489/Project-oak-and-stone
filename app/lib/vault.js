@@ -5,11 +5,16 @@ const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 const { parseNote } = require('./notes');
-const { isDate } = require('./dates');
+const { isDate, addDays } = require('./dates');
 const { findCopies } = require('./conflicts');
 
 const STAGES = { Active: 'active', 'Pre-Construction': 'pre-construction', Finished: 'finished' };
 const MAX_NOTE_BYTES = 2 * 1024 * 1024;
+// Repeating events (Obsidian Full Calendar "recurring") are listed from 60 days back to a year ahead.
+const WEEKDAYS = 'UMTWRFS';
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const REPEAT_BACK = 60;
+const REPEAT_AHEAD = 366;
 const str = (v) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null ? '' : String(v));
 
 function createVault(root, { computerNames = [] } = {}) {
@@ -170,6 +175,28 @@ function createVault(root, { computerNames = [] } = {}) {
       if (!p) continue;
       const date = str(p.data.date);
       if (p.error) warn(f.rel, p.error);
+      const kind = str(p.data.type).toLowerCase();
+      if (kind === 'rrule') { warn(f.rel, 'This repeating event uses a rule the dashboard cannot read, so it is not on the calendar. Check it in Obsidian.'); continue; }
+      if (kind === 'recurring') {
+        const days = [...new Set([].concat(p.data.daysOfWeek || []).map((d) => WEEKDAYS.indexOf(String(d).trim().toUpperCase())).filter((n) => n >= 0))].sort();
+        if (!days.length) { warn(f.rel, 'Repeating event has no days of the week, so it is not on the calendar.'); continue; }
+        if (f.isCopy) continue;
+        const today = new Date().toISOString().slice(0, 10);
+        const [startRecur, endRecur] = [str(p.data.startRecur), str(p.data.endRecur)];
+        const from = isDate(startRecur) && startRecur > addDays(today, -REPEAT_BACK) ? startRecur : addDays(today, -REPEAT_BACK);
+        // As in Obsidian, the end day itself is not included.
+        const to = isDate(endRecur) && endRecur <= addDays(today, REPEAT_AHEAD) ? addDays(endRecur, -1) : addDays(today, REPEAT_AHEAD);
+        const repeat = `Every ${days.map((n) => DAY_NAMES[n]).join(', ')}`;
+        for (let d = from; d <= to; d = addDays(d, 1)) {
+          if (!days.includes(new Date(d + 'T12:00:00Z').getUTCDay())) continue;
+          snap.events.push({
+            rel: f.rel, date: d, endDate: d, title: str(p.data.title) || f.name.replace(/\.md$/i, ''), repeat,
+            job: str(p.data.job), author: str(p.data.author), allDay: p.data.allDay === true,
+            start: str(p.data.startTime), end: str(p.data.endTime), details: p.body.trim(), conflicted: f.conflicted,
+          });
+        }
+        continue;
+      }
       if (!isDate(date)) { warn(f.rel, 'Calendar note has no valid date, so it is not on the calendar.'); continue; }
       if (f.isCopy) continue;
       snap.events.push({

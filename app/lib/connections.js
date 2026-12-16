@@ -6,6 +6,8 @@ const { validVault } = require('../scripts/demo-vault');
 // A local, authenticated setup action. Never stores provider passwords or sends note data.
 function connectVault(cfg, requested) {
   if (!cfg.requireKey || cfg.allowSaves) throw new Error('Use the installed, read-only dashboard to connect a vault.');
+  // File Explorer's "Copy as path" wraps the path in quotes.
+  if (typeof requested === 'string') requested = requested.trim().replace(/^"(.*)"$/, '$1').trim();
   if (typeof requested !== 'string' || requested.length > 2048 || !path.isAbsolute(requested) || requested.includes('\0')) throw new Error('Paste the full local vault folder path.');
   let vault;
   try { vault = fs.realpathSync(requested); } catch { throw new Error('The folder could not be opened. Check OneDrive and the path.'); }

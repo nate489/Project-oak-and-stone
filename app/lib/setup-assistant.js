@@ -17,11 +17,13 @@ function within(parent, child) {
 // Only common local folders, bounded depth and count; do not read note contents.
 async function diagnose(cfg,{home=os.homedir(),env=process.env}={}) {
   const cloud=[env.OneDriveCommercial,env.OneDriveConsumer,env.OneDrive,path.join(home,'OneDrive')].filter(local);
-  const roots=[...new Set([...cloud,path.join(home,'Documents'),path.join(home,'Desktop')])];
+  // The home folder comes last: Teams and SharePoint libraries sync to a company folder directly inside it.
+  const roots=[...new Set([...cloud,path.join(home,'Documents'),path.join(home,'Desktop'),home])];
+  const likely=name=>/vault|oak|stone/i.test(name);
   const candidates=[], seen=new Set(), queue=roots.map(p=>({p,depth:0}));
   const started=Date.now();
   let checked=0;
-  while(queue.length && checked<80 && candidates.length<8 && Date.now()-started<2500) {
+  while(queue.length && checked<600 && candidates.length<8 && Date.now()-started<2500) {
     const {p,depth}=queue.shift();
     if(seen.has(p)||!await dir(p))continue;
     seen.add(p); checked++;
@@ -32,8 +34,11 @@ async function diagnose(cfg,{home=os.homedir(),env=process.env}={}) {
       const handle=await fs.opendir(p);
       let count=0;
       for await(const entry of handle) {
-        if(++count>80||queue.length>=80||Date.now()-started>=2500)break;
-        if(entry.isDirectory()&&!entry.name.startsWith('.')&&!['Jobs','Calendar','node_modules','AppData'].includes(entry.name))queue.push({p:path.join(p,entry.name),depth:depth+1});
+        if(++count>500||Date.now()-started>=2500)break;
+        if(!entry.isDirectory()||entry.name.startsWith('.')||['Jobs','Calendar','node_modules','AppData'].includes(entry.name))continue;
+        const next={p:path.join(p,entry.name),depth:depth+1};
+        // Folders that look like the vault are checked first and never dropped for being late in the list.
+        if(likely(entry.name))queue.unshift(next); else if(queue.length<600)queue.push(next);
       }
     } catch {}
   }

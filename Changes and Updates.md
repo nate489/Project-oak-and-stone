@@ -161,3 +161,9 @@ Not covered: keyboard-only use, 200% zoom, real company files, OneDrive, two com
 - Tests: OAK-016/023 setup now keeps backups outside the vault; link tests use a junction for the folder link (file link only where Windows allows it). `node --test` on Windows: 175 tests, 170 pass, 0 fail, 5 skipped. **Folder-link protection now verified on Windows; single-file link protection still is not.**
 - QC tools: `fuzz.js` uses legal file names on Windows (seed 101: 0 problems); `chaos.js` leaves out the folder read-only drill on Windows (no FAIL lines).
 - Polish: "Not found" page links back to My Desk; From-after-To date shows a reason; main tabs stay on one line on phones; Copy text falls back to the older copy command (showed "Copied." in the embedded browser).
+
+### Easier connecting — Claude (Sonnet 5.5), 2026-12-15
+- A path pasted with quotes (File Explorer "Copy as path") is accepted. Jobs or parent folders are still refused, as before.
+- "Check this computer" also looks under the home folder (Teams/SharePoint libraries) and no longer drops a likely vault late in a busy folder. New tests in `app/test/connect-easy.test.js`.
+- Settings page has plain steps for OneDrive, Obsidian and Claude.
+- Not tried with a real company OneDrive folder, Obsidian or Claude.

@@ -143,3 +143,15 @@ App tree unchanged since `8182e3a` (same `app/` tree SHA `ab2c858`). Read-only `
 - **Mutation testing completed for the first time** (patched build, fixed `mutate.py`, 2,455 s, inodes flat): 415 mutants, 252 killed, 163 survived (earlier run 199/355). Survivors include writeback.js:215/218 (compare again before rename), 245/257/267/284 (input and already-saved checks), and 93 (path parts). These are test gaps, not observed defects. List: `mutation-survivors-dec15.txt`. Recommend tests for these and making the mutation drill a CI job (OAK-008).
 - Passes: (1) read code and probes → OAK-036..041. (2) E2E journeys → repeating events crowded upcoming lists (fixed within OAK-037), calendar fuzz clean. (3) full suite, E2E both builds, chaos ×12, mutation → nothing new. (4) new fuzz seeds 11–14 and 31–33, probes p1–p3, attack, r3 → nothing new. Two consecutive clean passes.
 - Open items re-checked: code unchanged, so OAK-005/006/007/008/012/026 stand as logged at `8182e3a`. OAK-008: main still has no `.github/`. A "Windows offline setup" workflow runs only on branch `windows-bundled-setup`.
+
+
+## Update — 2026-12-15 | Charles (Grok Bot)
+Four fixes pushed to main in commit `87b8504fa0bf3051d86eabf4a002fb46f481e5e9`, with Nate's approval (Dec 15, 8:58 PM).
+
+- **OAK-036 Fixed:** meetings on the same day showed in the wrong time order (for example 1:00 PM before 9:00 AM). They are now listed by clock time.
+- **OAK-037 Fixed:** weekly repeating meetings never appeared on the calendar or My Desk. They now show on each of their days, and the upcoming lists show only the next one.
+- **OAK-038 Fixed:** emails with a missing or unknown status were hidden from every list. They now appear under "Status not recognised" on the Emails page, which says what to fix.
+- **OAK-039 Fixed:** an email with no draft text still offered "Edit & send in Gmail", which opened an empty email. That button is gone and a note says the draft is missing. Deny still works.
+- **OAK-040 Refuted:** a multi-day all-day event ends on its end date (inclusive). Nate confirmed this, and the dashboard already works that way. No change needed.
+
+Verified on the code fetched back from main: `npm test` 168/168, owner and employee journeys 31/31. Only the 3 app files and 2 new test files changed. The mutation tool fix (OAK-041) was not approved and was not pushed.

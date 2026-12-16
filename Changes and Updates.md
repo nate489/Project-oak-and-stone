@@ -167,3 +167,43 @@ Not covered: keyboard-only use, 200% zoom, real company files, OneDrive, two com
 - "Check this computer" also looks under the home folder (Teams/SharePoint libraries) and no longer drops a likely vault late in a busy folder. New tests in `app/test/connect-easy.test.js`.
 - Settings page has plain steps for OneDrive, Obsidian and Claude.
 - Not tried with a real company OneDrive folder, Obsidian or Claude.
+
+
+## Charles (Grok Bot) debug pass — 2026-12-15 CST | main `07a73e37c1420db91983c8ad47d67d196a653e6a`
+App tree unchanged since `8182e3a` (same `app/` tree SHA `ab2c858`). Read-only `gh api` snapshot, no clone. Linux, Node v24.22.3, headless Chrome, synthetic data only. **No production code pushed.** Patches + tests in `/workspace/oak-debug-dec15/patches/` on Charles's box, waiting for owner approval.
+
+| ID | Area | Sev | Label | Evidence / fix |
+|---|---|---|---|---|
+| OAK-036 | Calendar, My Desk | Medium | Confirmed, reproduced | Times were sorted as text: a day showed 1:00 PM, then 10:00 AM, then 9:00 AM ("8:00" came after "10:00"). Obsidian Full Calendar writes "h:mm a" or "HH:mm". Fix: sort by clock time. |
+| OAK-037 | Calendar, meetings | High | Confirmed, reproduced | Repeating events (`type: recurring`, daysOfWeek/startRecur/endRecur) never showed anywhere, only "no valid date" in Settings. A weekly site meeting is invisible. Fix: show each one from 60 days back to 1 year ahead, with the end day excluded (as in Obsidian). The note page shows "Every Mon, Wed". Upcoming lists show only the next time. `rrule` events get a clear "check it in Obsidian" warning. |
+| OAK-038 | Emails | Medium | Confirmed, reproduced | An email note with no status or an unknown one (for example `draft`) was on no list (Emails or My Desk), only a line in Settings. Fix: a "Status not recognised" section that says what to fix. No buttons. |
+| OAK-039 | Emails | Low | Confirmed, reproduced | A pending note with no "## Draft" text still offered "Edit & send in Gmail" with an empty body. Fix: no Gmail or Copy button, a message instead, and Deny still works. |
+| OAK-040 | Calendar | Medium | Inconclusive (code only) | Multi-day all-day `endDate`: the dashboard counts it as the last day, but the Full Calendar plugin treats it as the day after (FullCalendar end is exclusive; drag-created notes store that). Views can differ by 1 day. Owner should confirm which convention Claude's rulebook uses. Not patched. |
+| OAK-041 | QA tooling | Medium (box) | Confirmed, reproduced | Each `npm test` leaves about 308 temp folders (about 8,000 inodes) in the OS temp dir. `mutate.py` (402–415 runs) used up the box's inodes (ENOSPC) and crashed. Hung mutants left orphan node processes. Fix: `mutate.py` sets TMPDIR per mutant and kills the process group. Recommend tests remove their temp folders, enforced by a CI step that fails if the temp dir grows. |
+
+**Proof (commands from `app/`)**
+- `npm test`: unpatched 160/160 pass. Patched 168/168 (8 new tests, each failing on unpatched or patch-less code).
+- Probes (`/workspace/oak-debug-dec15/probes`): p1 calendar order and recurring → reproduced OAK-036/037. p2 emails → OAK-038/039. p3 DST/midnight/desk partition (12 DST instants, 2,000-day addDays, 300 random desks, version changes at midnight) → clean. p5 seeded calendar fuzz, 3×25 vaults → clean.
+- Drills on patched: chaos 19/19 (×2), attack refused/unchanged, r3 600 saved 0 bad, states OK, redos OK, leak 9.6–9.7 MB, fuzz seeds 7/8/9/20261215/424242 → 0 problems, DAMAGED 0, rehearse OK. One earlier chaos `kill ESRCH` came while the box was out of inodes. Reruns: 19/19 on both builds.
+- Perf, 600 events + 20 daily repeating + 3,000 emails: patched My Desk p50 about 41 ms, Calendar about 50 ms (unpatched 20/8 ms, but it hid the repeating events).
+- **E2E journeys** (`e2e/journeys.js`, real `node server.js` + headless Chrome, owner Amos + employee Zack on separate PCs sharing one synthetic vault): patched 31/31, unpatched 29/31 (the 2 fails are OAK-036/037). Covered: key lock, My Desk, scheduling and rescheduling (auto refresh about 4.9 s), deny + undo, mark sent, assigning work, person filter, tick + undo, same task ticked at once ("Already saved.", note intact), Gmail link account, offline (no false "saved", recovers about 5 s), bad URLs/XSS, malformed notes, search, view-only. The app has no roles: each PC's `employee`/`allowSaves` setting is the only difference.
+- Chaos: one harness `kill ESRCH` came while the box was out of inodes, and 3 of 12 later runs had it on both builds (patched 2, unpatched 1). Cause: `chaos.js` kills the launcher it spawned last, but supervisor.js makes a second copy exit at once. The dashboard stayed healthy (the step before passed). The other 9 runs passed 19/19. Harness race, not an app defect.
+- **Mutation testing completed for the first time** (patched build, fixed `mutate.py`, 2,455 s, inodes flat): 415 mutants, 252 killed, 163 survived (earlier run 199/355). Survivors include writeback.js:215/218 (compare again before rename), 245/257/267/284 (input and already-saved checks), and 93 (path parts). These are test gaps, not observed defects. List: `mutation-survivors-dec15.txt`. Recommend tests for these and making the mutation drill a CI job (OAK-008).
+- Passes: (1) read code and probes → OAK-036..041. (2) E2E journeys → repeating events crowded upcoming lists (fixed within OAK-037), calendar fuzz clean. (3) full suite, E2E both builds, chaos ×12, mutation → nothing new. (4) new fuzz seeds 11–14 and 31–33, probes p1–p3, attack, r3 → nothing new. Two consecutive clean passes.
+- Open items re-checked: code unchanged, so OAK-005/006/007/008/012/026 stand as logged at `8182e3a`. OAK-008: main still has no `.github/`. A "Windows offline setup" workflow runs only on branch `windows-bundled-setup`.
+
+
+## Update — 2026-12-15 | Charles (Grok Bot)
+Four fixes pushed to main in commit `87b8504fa0bf3051d86eabf4a002fb46f481e5e9`, with Nate's approval (Dec 15, 8:58 PM).
+
+- **OAK-036 Fixed:** meetings on the same day showed in the wrong time order (for example 1:00 PM before 9:00 AM). They are now listed by clock time.
+- **OAK-037 Fixed:** weekly repeating meetings never appeared on the calendar or My Desk. They now show on each of their days, and the upcoming lists show only the next one.
+- **OAK-038 Fixed:** emails with a missing or unknown status were hidden from every list. They now appear under "Status not recognised" on the Emails page, which says what to fix.
+- **OAK-039 Fixed:** an email with no draft text still offered "Edit & send in Gmail", which opened an empty email. That button is gone and a note says the draft is missing. Deny still works.
+- **OAK-040 Refuted:** a multi-day all-day event ends on its end date (inclusive). Nate confirmed this, and the dashboard already works that way. No change needed.
+
+Verified on the code fetched back from main: `npm test` 168/168, owner and employee journeys 31/31. Only the 3 app files and 2 new test files changed. The mutation tool fix (OAK-041) was not approved and was not pushed.
+
+
+## RC7 consolidation — December 16
+Transferred the approved calendar/email fixes and their regression tests into ready-to-install, preserved RC6 setup and connections, strengthened installer service identity check, and added a test-gated offline package workflow. Pending fresh CI and real Windows acceptance.

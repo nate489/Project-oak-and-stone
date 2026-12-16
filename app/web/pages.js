@@ -103,7 +103,7 @@ const eventTime = (e) => (e.allDay || !e.start ? 'All day' : `${e.start}${e.end 
 function eventRow(e) {
   return html`<li class="event"><div class="date">${format(e.date, { month: 'short', day: 'numeric' })}<small>${format(e.date, { weekday: 'short' })}</small></div>
 <div><div class="what"><a href="${noteUrl(e.rel)}">${e.title}</a></div>
-<div class="meta"><span class="tag ${e.kind}">${e.kind === 'other' ? 'event' : e.kind}</span><span>${eventTime(e)}</span>${e.endDate > e.date ? html`<span>until ${format(e.endDate)}</span>` : ''}${e.author ? html`<span>${e.author}</span>` : ''}</div></div></li>`;
+<div class="meta"><span class="tag ${e.kind}">${e.kind === 'other' ? 'event' : e.kind}</span><span>${eventTime(e)}</span>${e.endDate > e.date ? html`<span>until ${format(e.endDate)}</span>` : ''}${e.repeat ? html`<span>${e.repeat}</span>` : ''}${e.author ? html`<span>${e.author}</span>` : ''}</div></div></li>`;
 }
 
 function logRow(l) {
@@ -124,6 +124,7 @@ function gmailLink(cfg, e) {
 function emailCard(ctx, e) {
   const href = gmailLink(ctx.cfg, e);
   const open = e.status === 'pending' || e.status === 'approved';
+  const ready = open && !!e.draft; // nothing to send without the "## Draft" text
   const savingOn = ctx.cfg.allowSaves && !e.conflicted && e.stage !== 'finished';
   const canSave = savingOn && e.editable !== false;
   const set = (to, label, cls, confirm) => html`<button type="button" class="btn ${cls}" data-email data-rel="${e.rel}" data-from="${e.status}" data-to="${to}"${confirm ? html` data-confirm="${confirm}"` : ''}>${label}</button>`;
@@ -132,11 +133,13 @@ function emailCard(ctx, e) {
 <div class="meta"><span class="tag">${e.job}</span><span>To ${e.toName}${e.toEmail ? ` <${e.toEmail}>` : ''}</span><span>Written for ${e.author || 'unknown'}</span><span>${format(e.created)}</span></div>
 <details data-key="email:${e.rel}"><summary>Read the email</summary><pre class="draft">${e.draft || '(empty)'}</pre></details>
 ${!e.toEmail ? html`<p class="due late">No email address yet. Add it before sending.</p>` : ''}
+${!e.draft ? html`<p class="due late">No “## Draft” section with the email text. Add it in Obsidian.</p>` : ''}
+${!['pending', 'approved', 'sent', 'denied'].includes(e.status) ? html`<p class="due late">Status not recognised. Set it to pending, approved, sent or denied in Obsidian.</p>` : ''}
 ${savingOn && !canSave ? html`<p class="muted">The dashboard cannot change the status of this note. Change it in Obsidian.</p>` : ''}
 ${writer && open ? html`<p class="muted">Signed as ${e.author}. Check the sign-off before you send.</p>` : ''}
-<div class="actions">${open && href.length < 7500 ? html`<a class="btn primary" href="${href}" target="_blank" rel="noopener noreferrer">Edit &amp; send in Gmail</a>` : ''}
-${open && href.length >= 7500 ? html`<span class="muted">Too long to open in Gmail directly. Copy the text and paste it.</span>` : ''}
-${open ? html`<button type="button" class="btn" data-copy="${e.draft}">Copy text</button>` : ''}
+<div class="actions">${ready && href.length < 7500 ? html`<a class="btn primary" href="${href}" target="_blank" rel="noopener noreferrer">Edit &amp; send in Gmail</a>` : ''}
+${ready && href.length >= 7500 ? html`<span class="muted">Too long to open in Gmail directly. Copy the text and paste it.</span>` : ''}
+${ready ? html`<button type="button" class="btn" data-copy="${e.draft}">Copy text</button>` : ''}
 ${open && canSave ? [set('sent', 'Mark as sent', '', 'Mark this email as sent? Only do this after you have sent it.'), set('denied', 'Deny', 'quiet')] : ''}
 ${e.status === 'denied' && canSave ? set('pending', 'Move back to pending', '') : ''}</div></li>`;
 }
@@ -199,7 +202,7 @@ ${cells.slice(0, weeks * 7).map((c) => {
 <div><h2>${format(day, { weekday: 'long', month: 'long', day: 'numeric' })}</h2>
 ${section('day-events', 'Events', dayEvents, eventRow, 'No events on this day.')}
 ${section('day-due', 'Due', dayTasks, (i) => taskRow(ctx, i), 'Nothing due on this day.')}
-${section('next', 'Upcoming events', evs.filter((e) => e.endDate >= today).slice(0, 8), eventRow, 'No upcoming events.')}
+${section('next', 'Upcoming events', model.firstOfEach(evs.filter((e) => e.endDate >= today)).slice(0, 8), eventRow, 'No upcoming events.')}
 <p class="muted">The calendar shows the vault's event notes. Changes made only in Google Calendar do not appear here. Tell Claude to move or cancel events.</p></div></div>` });
 }
 
@@ -229,7 +232,7 @@ function notePage(ctx, rel) {
   if (event) {
     const job = snap.jobs.find((j) => j.name.toLowerCase() === event.job.toLowerCase());
     return layout(ctx, { title: event.title, nav: 'calendar', body: html`<article class="panel note"><h1>${event.title}</h1>
-<div class="meta">${job ? html`<a href="${jobUrl(job.name)}">${job.name}</a>` : event.job ? html`<span>${event.job}</span>` : ''}<span>${format(event.date, { weekday: 'long', month: 'long', day: 'numeric' })}</span><span>${eventTime(event)}</span></div>
+<div class="meta">${job ? html`<a href="${jobUrl(job.name)}">${job.name}</a>` : event.job ? html`<span>${event.job}</span>` : ''}<span>${event.repeat || format(event.date, { weekday: 'long', month: 'long', day: 'numeric' })}</span><span>${eventTime(event)}</span></div>
 ${renderMarkdown(event.details)}<p class="muted path">${event.rel}</p></article>` });
   }
   const tasks = model.items(snap, cfg).filter((i) => i.rel === rel).map((i) => (log.isCopy ? { ...i, locked: true } : i));
@@ -268,7 +271,7 @@ function jobPage(ctx, name, tabName) {
   } else if (tab === 'meetings') {
     body = section('logs', 'Meetings and logs', logs, logRow, 'No notes yet.');
   } else if (tab === 'calendar') {
-    body = html`${section('coming', 'Coming up', evs.filter((e) => e.endDate >= today), eventRow, 'No upcoming dates.')}${section('past', 'Past', evs.filter((e) => e.date < today).reverse(), eventRow, 'None.', { collapsed: true })}${block('Key Dates')}`;
+    body = html`${section('coming', 'Coming up', model.firstOfEach(evs.filter((e) => e.endDate >= today)), eventRow, 'No upcoming dates.')}${section('past', 'Past', model.firstOfEach(evs.filter((e) => e.date < today).reverse()), eventRow, 'None.', { collapsed: true })}${block('Key Dates')}`;
   } else if (tab === 'files') {
     body = html`${section('docs', 'Document logs', logs.filter((l) => l.type === 'document'), logRow, 'No documents logged.')}
 <p class="muted">The vault records what each file says and where it is kept. Open the original in OneDrive under Oak &amp; Stone Construction. This dashboard never opens or changes those files.</p>`;
@@ -294,12 +297,14 @@ function emailsPage(ctx) {
   const { cfg, snap, filters } = ctx;
   const all = model.emailsFor(snap, cfg, filters);
   const card = (e) => emailCard(ctx, e);
+  const unknown = all.filter((e) => !['pending', 'approved', 'sent', 'denied'].includes(e.status));
   return layout(ctx, { title: 'Emails', nav: 'emails', body: html`
 <h1>Email review</h1>${filterBar(ctx, '/emails')}
 <p class="muted">The dashboard never sends email. “Sent” means someone marked it here or told Claude; it is not checked with Gmail.</p>
 ${section('waiting', 'Waiting for review', all.filter((e) => (e.status === 'pending' || e.status === 'approved') && e.stage !== 'finished'), card, 'No emails waiting.')}
 ${section('denied', 'Denied', all.filter((e) => e.status === 'denied'), card, 'None.', { collapsed: true })}
-${section('sent', 'Marked as sent', all.filter((e) => e.status === 'sent'), card, 'None.', { collapsed: true })}` });
+${section('sent', 'Marked as sent', all.filter((e) => e.status === 'sent'), card, 'None.', { collapsed: true })}
+${unknown.length ? section('unknown', 'Status not recognised', unknown, card, '') : ''}` });
 }
 
 function settingsPage(ctx, info) {

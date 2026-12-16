@@ -1,0 +1,51 @@
+name: Ready to install - validation and Windows package
+on:
+  push:
+    branches: [ready-to-install]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - name: Run tests
+        working-directory: app
+        run: npm test
+  package:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          architecture: x64
+      - name: Build verified offline package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+          $sha = '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e'
+          if ((Get-FileHash $node -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha) { throw 'Node checksum mismatch' }
+          if ((Get-AuthenticodeSignature $node).Status -ne 'Valid') { throw 'Node signature invalid' }
+          $license = Join-Path (Split-Path $node) 'LICENSE'
+          $out = Join-Path $env:RUNNER_TEMP 'Oak-Stone-Dashboard'
+          & $node app/scripts/package-windows.js $node $sha $license $out
+          if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
+          Compress-Archive -Path "$out/*" -DestinationPath "$env:GITHUB_WORKSPACE/Oak-Stone-Dashboard.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Oak-Stone-Dashboard
+          path: Oak-Stone-Dashboard.zip
+          if-no-files-found: error

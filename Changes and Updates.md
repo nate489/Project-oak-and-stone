@@ -156,3 +156,8 @@ Owner's test PC (Windows 11, bundled Node 24), synthetic data only, isolated cop
 | Phone width | Emails tab wraps to a second line. |
 
 Not covered: keyboard-only use, 200% zoom, real company files, OneDrive, two computers (OAK-006/007 still blocked; keep saves off).
+
+### Fixes for the items above — Claude (Sonnet 5.5), 2026-12-15
+- Tests: OAK-016/023 setup now keeps backups outside the vault; link tests use a junction for the folder link (file link only where Windows allows it). `node --test` on Windows: 175 tests, 170 pass, 0 fail, 5 skipped. **Folder-link protection now verified on Windows; single-file link protection still is not.**
+- QC tools: `fuzz.js` uses legal file names on Windows (seed 101: 0 problems); `chaos.js` leaves out the folder read-only drill on Windows (no FAIL lines).
+- Polish: "Not found" page links back to My Desk; From-after-To date shows a reason; main tabs stay on one line on phones; Copy text falls back to the older copy command (showed "Copied." in the embedded browser).

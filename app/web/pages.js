@@ -218,7 +218,7 @@ ${Object.entries({ ...filters, type: extra.type }).filter(([, v]) => v).map(([k,
 <label>From <input type="date" name="from" value="${opts.from}"></label><label>To <input type="date" name="to" value="${opts.to}"></label><button class="btn primary">Search</button></form>
 <div class="seg">${tab('meeting', 'Meetings only')}${tab('all', 'All logs')}</div>
 <p class="muted">${plural(found.length, opts.type === 'all' ? 'log' : 'meeting')}${found.length > shown.length ? '. Showing the newest 100; search to narrow.' : ''}</p>
-${shown.length ? html`<ul class="list cards">${shown.map(logRow)}</ul>` : html`<p class="empty">Nothing matches.</p>`}` });
+${shown.length ? html`<ul class="list cards">${shown.map(logRow)}</ul>` : html`<p class="empty">${opts.from && opts.to && opts.from > opts.to ? 'The “From” date is after the “To” date.' : 'Nothing matches.'}</p>`}` });
 }
 
 function notePage(ctx, rel) {

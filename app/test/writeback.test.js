@@ -106,9 +106,14 @@ test('a linked folder or file cannot be used to write outside the vault', async 
   const s = await setup();
   const outside = tmp();
   fs.writeFileSync(path.join(outside, 'x.md'), '- [ ] outside\n');
-  fs.symlinkSync(outside, path.join(s.root, 'Jobs/Active/Linked Job'));
-  fs.symlinkSync(path.join(outside, 'x.md'), path.join(s.root, 'Jobs/Active/Maple Ridge/Logs/x.md'));
-  for (const rel of ['Jobs/Active/Maple Ridge/Logs/x.md', 'Jobs/Active/Linked Job/Logs/x.md']) {
+  fs.symlinkSync(outside, path.join(s.root, 'Jobs/Active/Linked Job'), 'junction');
+  const rels = ['Jobs/Active/Linked Job/x.md'];
+  // Windows needs extra rights for a link to a single file; the folder link is still checked.
+  try {
+    fs.symlinkSync(path.join(outside, 'x.md'), path.join(s.root, 'Jobs/Active/Maple Ridge/Logs/x.md'));
+    rels.push('Jobs/Active/Maple Ridge/Logs/x.md');
+  } catch (e) { if (e.code !== 'EPERM') throw e; }
+  for (const rel of rels) {
     const r = await s.writer.setTask({ rel, line: 1, raw: '- [ ] outside', done: true });
     assert.ok(['denied', 'missing'].includes(r.status), r.status);
   }

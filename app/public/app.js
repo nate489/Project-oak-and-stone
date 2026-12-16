@@ -1,4 +1,17 @@
 'use strict';
+// Some browsers refuse the clipboard API; the older copy command still works from a click.
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return; } catch { /* fall back */ }
+  const box = document.createElement('textarea');
+  box.value = text;
+  box.style.position = 'fixed'; box.style.opacity = '0';
+  document.body.appendChild(box);
+  box.select();
+  const ok = document.execCommand('copy');
+  box.remove();
+  if (!ok) throw new Error('copy refused');
+}
+
 // Saves, undo, background refresh. Pages work without this script except for saving.
 (() => {
   const meta = (name) => document.querySelector(`meta[name="${name}"]`);
@@ -202,7 +215,7 @@
       el.disabled = false;
       keepPlace(spot);
     } else if (el.matches('[data-copy]')) {
-      try { await navigator.clipboard.writeText(el.dataset.copy); say('Copied.'); } catch { say('Could not copy. Select the text instead.', { error: true }); }
+      try { await copyText(el.dataset.copy); say('Copied.'); } catch { say('Could not copy. Select the text instead.', { error: true }); }
     } else {
       const box = document.getElementById('ask');
       const question = box.value.trim();

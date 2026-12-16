@@ -79,7 +79,8 @@ const report = (name, ok, extra = '') => console.log(ok ? 'PASS' : 'FAIL', name,
       ['disk full on rename', { rename: async () => { throw Object.assign(new Error(), { code: 'ENOSPC' }); } }],
       ['file locked by sync', { rename: async () => { throw Object.assign(new Error(), { code: 'EBUSY' }); } }],
       ['backup folder unwritable', {}, (d) => fs.writeFileSync(path.join(d, 'backups'), 'x')],
-      ['folder read-only', {}, () => fs.chmodSync(path.dirname(file), 0o555), () => fs.chmodSync(path.dirname(file), 0o755)],
+      // Windows ignores the read-only mode on a folder, so that drill only means something elsewhere.
+      ...(process.platform === 'win32' ? [] : [['folder read-only', {}, () => fs.chmodSync(path.dirname(file), 0o555), () => fs.chmodSync(path.dirname(file), 0o755)]]),
     ]) {
       fs.writeFileSync(file, body); const d = tmp(); if (prep) prep(d);
       const out = await createWriter({ root: vault, dataDir: d, allowSaves: true, quietMs: 0, ...opts }).setTask({ rel, line: 2, raw: '- [ ] a', done: true });

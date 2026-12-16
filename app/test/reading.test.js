@@ -145,8 +145,9 @@ test('symbolic links inside the vault are not followed', async () => {
   const root = sample();
   const outside = tmp();
   fs.writeFileSync(path.join(outside, 'secret.md'), '---\ntype: log\n---\nsecret-token\n');
-  fs.symlinkSync(outside, path.join(root, 'Jobs/Active/Maple Ridge/Logs/linked'));
-  fs.symlinkSync(path.join(outside, 'secret.md'), path.join(root, 'Jobs/Active/Maple Ridge/Logs/link.md'));
+  fs.symlinkSync(outside, path.join(root, 'Jobs/Active/Maple Ridge/Logs/linked'), 'junction');
+  // Windows needs extra rights for a link to a single file; the folder link above is still checked.
+  try { fs.symlinkSync(path.join(outside, 'secret.md'), path.join(root, 'Jobs/Active/Maple Ridge/Logs/link.md')); } catch (e) { if (e.code !== 'EPERM') throw e; }
   const snap = await createVault(root).scan();
   assert.ok(!JSON.stringify(snap.logs).includes('secret-token'));
   assert.ok(snap.warnings.some((w) => /link/i.test(w.message)));

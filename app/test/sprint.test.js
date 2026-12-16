@@ -98,7 +98,7 @@ test('OAK-016: a different warning with the same count changes the page version'
   const s = setup();
   const b = path.join(path.dirname(s.file), 'b.md');
   fs.writeFileSync(b, '## Action Items\n- [ ] Call Bob\n');
-  const app = createApp({ ...loadConfig(path.join(s.base, 'none.json')), vaultPath: s.root, dataDir: s.dataDir, allowSaves: true, quietSeconds: 0, requireKey: false, problems: [] });
+  const app = createApp({ ...loadConfig(path.join(s.base, 'none.json')), vaultPath: s.root, dataDir: s.dataDir, backupDataDir: s.dataDir, allowSaves: true, quietSeconds: 0, requireKey: false, problems: [] });
   const state = (rel) => fs.writeFileSync(path.join(s.dataDir, 'recent-saves.json'), JSON.stringify([{ at: Date.now(), rel, key: 'k', before: '- [ ] Call Bob', after: '- [x] Call Bob' }]));
   fs.mkdirSync(s.dataDir, { recursive: true });
   state(LOG); const one = (await app.snapshot(true)).version;
@@ -127,7 +127,7 @@ test('OAK-023: an email whose status cannot be changed shows no save button and 
   const root = path.join(tmp(), 'v');
   fs.mkdirSync(path.join(root, 'Jobs/Active/Elm/Outreach'), { recursive: true });
   fs.writeFileSync(path.join(root, 'Jobs/Active/Elm/Outreach/e.md'), '---\nstatus: [pending]\nsubject: Hi\n---\n## Draft\nhello\n');
-  const app = createApp({ ...loadConfig(path.join(root, 'none.json')), vaultPath: root, dataDir: tmp(), allowSaves: true, requireKey: false, problems: [] });
+  const app = createApp({ ...loadConfig(path.join(root, 'none.json')), vaultPath: root, dataDir: tmp(), backupDataDir: tmp(), allowSaves: true, requireKey: false, problems: [] });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const html = await (await fetch(`http://127.0.0.1:${app.server.address().port}/emails`)).text();
   await app.close();

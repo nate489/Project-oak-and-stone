@@ -12,10 +12,10 @@ const junk = (n) => Array.from({ length: rnd(n) }, () => pick(BITS)).join('');
 const front = () => '---\n' + Array.from({ length: rnd(8) }, () => `${pick(['date','status','job','title','people','author','owner','to_email','subject','created','budget','start_date','__proto__','constructor','toString','log_type','endDate','allDay'])}: ${junk(6)}`).join('\n') + '\n---\n';
 (async () => {
   const root = makeSampleVault(tmp(), { today: '2027-01-05' }), data = tmp();
-  const dirs = ['Jobs/Active/Maple Ridge', 'Jobs/Active/Maple Ridge/Logs', 'Jobs/Active/Maple Ridge/Outreach', 'Calendar', 'Jobs/Finished/__proto__', 'Jobs/Finished/__proto__/Logs', "Jobs/Active/<b>&\"'", "Jobs/Active/<b>&\"'/Logs"];
+  const dirs = ['Jobs/Active/Maple Ridge', 'Jobs/Active/Maple Ridge/Logs', 'Jobs/Active/Maple Ridge/Outreach', 'Calendar', 'Jobs/Finished/__proto__', 'Jobs/Finished/__proto__/Logs', ...(process.platform === 'win32' ? ["Jobs/Active/b&'", "Jobs/Active/b&'/Logs"] : ["Jobs/Active/<b>&\"'", "Jobs/Active/<b>&\"'/Logs"])];
   for (let i = 0; i < 250; i++) {
     const d = path.join(root, pick(dirs)); fs.mkdirSync(d, { recursive: true });
-    const name = pick(['2027-01-05 0900 - meeting - Z', 'note', 'Maple Ridge', 'x<y', 'a&b', "o'q", 'n-DESKTOP-ABC', 'note-LAPTOP-1', 'constructor']) + (rnd(3) ? i : '') + '.md';
+    const name = pick(['2027-01-05 0900 - meeting - Z', 'note', 'Maple Ridge', (process.platform === 'win32' ? 'x(y' : 'x<y'), 'a&b', "o'q", 'n-DESKTOP-ABC', 'note-LAPTOP-1', 'constructor']) + (rnd(3) ? i : '') + '.md';
     fs.writeFileSync(path.join(d, name), (rnd(2) ? front() : junk(5)) + (rnd(2) ? '## Action Items\n- [ ] ' + junk(12) + '\n' : '') + junk(30));
   }
   const file = path.join(data, 'config.json');

@@ -242,7 +242,7 @@ function createApp(cfg, { log = () => {}, restart = null } = {}) {
     else if (!state.snap.available && (route === '/note' || route === '/job')) page = pages.missingVaultPage(ctx);
     else if (route === '/note') page = pages.notePage(ctx, q.get('rel'));
     else if (route === '/job') page = pages.jobPage(ctx, q.get('name'), q.get('tab'));
-    if (!page) return send(res, 404, 'Not found', 'text/plain');
+    if (!page) return send(res, 404, '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found · Oak &amp; Stone</title><link rel="stylesheet" href="/public/style.css"></head><body><main><h1>Not found</h1><p><a href="/">Back to My Desk</a></p></main></body></html>');
     return send(res, 200, page.toString());
   }
 

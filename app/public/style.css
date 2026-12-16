@@ -178,3 +178,9 @@ pre { overflow-x: auto; white-space: pre-wrap; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   .btn:active, button.box:active, .seg a:active, .day:active, .week a:active { transform: none; }
 }
+
+/* Phones: keep the four main tabs on one line. */
+@media (max-width: 460px) {
+  .tabs { flex-wrap: nowrap; }
+  .tabs a { flex: 1; flex-direction: column; justify-content: center; gap: 2px; padding: 8px 4px; font-size: 13px; }
+}
